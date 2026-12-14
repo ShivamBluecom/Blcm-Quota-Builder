@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote builder</title>
+<meta name="description" content="A standardised quotation builder for an IT reseller and cloud services company. Sales picks the issuing entity, adds line items by category (laptops, servers, networking, cloud, subscriptions, services) and sees a live A4 quote with one-time and recurring charges kept separate. Terms and conditions are locked and assembled automatically; any deviation needs an approval reference. Similar to a CPQ or quotation template tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, procedural work tool — a CPQ screen that sales can't bend.
+   IDEA: the quote is a controlled document; the builder is the only door in.
+   PICTURE: the live A4 quote itself, beside the inputs.
+   COLOUR/TYPE: white, Tech Gray ink, entity accent (Bluecom Blue / Datacloud Blue); Montserrat + Open Sans.
+   LAYOUT: header bar, builder left, paper right; stacks under 1100px. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#12161c);--card:light-dark(#fff,#1b2129);--ink:light-dark(#333,#e6e9ee);--mut:light-dark(#6b7280,#9aa3af);--line:light-dark(#dde2e8,#2c343e);--acc:#0047AB;--warn:#b45309;--ok:#15803d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Open Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Montserrat,system-ui,sans-serif;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:16px max(3vw,16px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top h1{font-size:20px}.top p{margin:0;color:var(--mut);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;font-size:13px;font-weight:600}
+.pill.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.pill.bad{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.btn{min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.wrap{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:24px;padding:24px max(3vw,16px);max-width:1600px;margin:auto}
+@media(max-width:1100px){.wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top">
+  <div><h1>Quote builder</h1><p>One format for every BOM. Terms are locked; changes go through approval.</p></div>
+  <div class="bar"><span id="who"></span><span id="wf"></span><span id="status"></span>
+   <button class="btn" data-act="list">Quotes</button><button class="btn" data-act="new">New quote</button>
+   <button class="btn" data-act="save" id="b-save">Save draft</button><button class="btn pri" data-act="submit" id="b-submit">Submit for approval</button>
+   <button class="btn pri" data-act="approve" id="b-approve">Approve</button><button class="btn" data-act="reject" id="b-reject">Reject</button>
+   <button class="btn" data-act="revise" id="b-revise">New revision</button><button class="btn pri" data-act="pdf" id="b-pdf">Download PDF</button></div>
+</header>
+<style>
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#who{font-size:13px;color:var(--mut)}
+.chip{display:inline-flex;padding:5px 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--bg);border:1px solid var(--line)}
+.chip.APPROVED{color:var(--ok);border-color:var(--ok)}.chip.SUBMITTED{color:var(--acc);border-color:var(--acc)}.chip.REJECTED{color:#b91c1c;border-color:#b91c1c}
+.btn[hidden]{display:none}.btn:disabled{opacity:.5;cursor:not-allowed}
+#banner{padding:0 max(3vw,16px);max-width:1600px;margin:16px auto 0}
+#banner .msg{border-radius:10px;padding:12px 14px;margin-bottom:8px;font-size:14px;border:1px solid var(--line);background:var(--card)}
+#banner .msg.bad{border-color:#b91c1c;background:color-mix(in srgb,#b91c1c 8%,var(--card))}
+#banner ul{margin:6px 0 0;padding-left:18px}
+#banner textarea{margin-top:8px}
+#drawer{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;justify-content:flex-end}
+#drawer[hidden]{display:none}
+#drawer .pane{background:var(--card);width:min(760px,100%);height:100%;overflow:auto;padding:20px}
+#drawer table{width:100%;border-collapse:collapse;font-size:14px}#drawer th,#drawer td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+#drawer tbody tr{cursor:pointer}#drawer tbody tr:hover{background:var(--bg)}#drawer .n{text-align:right;white-space:nowrap}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:8px;z-index:30;font-size:14px}
+#toast.bad{background:#b91c1c}
+@media print{@page{size:A4;margin:12mm}body{background:#fff}.top,#builder,#banner,#drawer,#toast{display:none!important}
+ .wrap{display:block;padding:0;max-width:none}.paperwrap{position:static;max-height:none;overflow:visible}.paper{box-shadow:none;padding:0;min-height:0}
+ .wm{position:fixed}.paper .scroll{overflow:visible}.ot,.lt{min-width:0}.paper tr{break-inside:avoid}.paper h3{break-after:avoid}}
+</style>
+<div id="banner"></div>
+<div id="drawer" hidden><div class="pane"><h2 style="display:flex;justify-content:space-between;gap:8px;align-items:center">Quotes <span><button class="btn" data-act="export" id="b-export">Export register</button> <button class="btn" data-act="close">Close</button></span></h2>
+ <label style="max-width:220px;margin:12px 0">Show<select id="flt"><option value="">All</option><option>DRAFT</option><option>SUBMITTED</option><option>APPROVED</option><option>REJECTED</option></select></label>
+ <div id="qlist">Loading…</div></div></div>
+<div id="toast" hidden role="status"></div>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.card h2{font-size:15px;margin-bottom:12px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card h2 small{font:400 12px "Open Sans";color:var(--mut)}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
+input,select,textarea{font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);min-height:40px;width:100%}
+textarea{min-height:70px;resize:vertical}
+.fs{border:0;padding:0;margin:0;min-width:0}.fs:disabled .add,.fs:disabled .del{display:none}.ent:disabled{cursor:default}
+.ents{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ent{padding:12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);cursor:pointer;text-align:left}
+.ent b{display:block;font-family:Montserrat;font-size:14px}.ent span{font-size:12px;color:var(--mut)}
+.ent[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--bg))}
+.ln{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;align-items:end}
+.ln .wide{grid-column:span 2}.ln .full{grid-column:1/-1}.imp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--mut)}.btn.sm{min-height:40px;display:inline-flex;align-items:center;font-size:13px;color:var(--acc)}.ln textarea{font-family:ui-monospace,monospace;font-size:13px}
+.int input{border-style:dashed}
+.mg{font-size:12px;font-weight:600;align-self:center}
+.mg.low{color:var(--warn)}.mg.fine{color:var(--ok)}
+.del{min-height:40px;border:1px solid var(--line);background:none;border-radius:7px;cursor:pointer;color:var(--mut)}
+.add{min-height:40px;width:100%;border:1px dashed var(--line);background:none;border-radius:8px;cursor:pointer;color:var(--acc);font-weight:600}
+.note{font-size:12px;color:var(--mut);margin:8px 0 0}
+.chk{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.chk input{width:20px;min-height:20px}
+#msg{font-size:13px;color:var(--warn);min-height:0}
+</style>
+<main class="wrap">
+<section id="builder"></section>
+
+<style>
+.paperwrap{position:sticky;top:90px;max-height:calc(100vh - 110px);overflow:auto;border-radius:6px}
+@media(max-width:1100px){.paperwrap{position:static;max-height:none}}
+.paper{background:#fff;color:#333;padding:clamp(18px,4vw,44px);font-size:12.5px;line-height:1.5;position:relative;box-shadow:0 2px 14px rgba(0,0,0,.12);min-height:900px;color-scheme:light}
+.paper h3{font-size:13px;color:var(--acc);margin:18px 0 6px}
+.lh{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:3px solid var(--acc);padding-bottom:12px}
+.lh .nm{font:700 18px Montserrat;color:var(--acc)}.lh .tg{font-size:11px;color:#6b7280}
+.qt{text-align:right}.qt b{font:700 20px Montserrat;display:block;color:#333}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+.kv div{font-size:12px}.kv span{display:block;color:#6b7280;font-size:11px}
+.paper table{width:100%;border-collapse:collapse;margin-top:4px}
+.paper th{background:color-mix(in srgb,var(--acc) 10%,#fff);text-align:left;font-weight:600;font-size:11px;padding:6px 8px;color:#333}
+.paper td{padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}
+.paper .n{text-align:right;white-space:nowrap}
+.paper .grp td{background:#f8f8ff;font-weight:600;font-size:11px;color:var(--acc)}
+.paper .sub{color:#6b7280;font-size:11px}
+.tot{margin-left:auto;max-width:320px;margin-top:8px}
+.tot div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.tot .gt{border-top:2px solid #333;font-weight:700;font-size:14px;padding-top:6px}
+.paper ol{padding-left:18px;margin:4px 0}.paper li{margin-bottom:3px}
+.devbox{border:1.5px solid var(--warn);border-radius:6px;padding:8px 10px;margin-top:10px;background:#fffbeb}
+.wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font:700 clamp(40px,9vw,96px) Montserrat;color:rgba(180,83,9,.12);transform:rotate(-24deg)}
+.ft{margin-top:24px;padding-top:10px;border-top:1px solid #e5e7eb;font-size:10.5px;color:#6b7280;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.paper .scroll{overflow-x:auto}.ot{min-width:620px}.pn{font-family:'Roboto Mono',ui-monospace,monospace;font-size:11px;white-space:nowrap}
+.lt{min-width:720px}.sum{margin:16px 0 0 auto;max-width:380px;border:1.5px solid var(--acc);border-radius:6px;padding:10px 12px}.sum>div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.sum .gt{border-top:2px solid #333;font-weight:700;padding-top:6px;margin-top:4px}
+.anx{margin:8px 0 12px}.site{font-weight:600;font-size:11px;color:var(--acc);margin:8px 0 2px}.anx>b{color:#333}
+.empty{color:#6b7280;font-style:italic;padding:10px 0}
+@media(max-width:600px){.paper{font-size:11.5px}.paper .hide-s{display:none}}
+</style>
+<section><div class="paperwrap"><div class="paper" id="paper"></div></div></section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>'₹'+(+n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtD=d=>d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+const MIN_MARGIN=8, TC_VER='TC-2026.1';
+
+const ENT={
+ BCT:{name:'Bluecom Technologies India Pvt Ltd',short:'Bluecom',pre:'BCT',col:'#0047AB',tag:'We will either find a way or make one',bus:'Computing, servers & storage, networking, AV'},
+ SDC:{name:'3S Data Migration Services Pvt Ltd',short:'3S Datacloud',pre:'3SD',col:'#0DA3D4',tag:'trading as 3S Datacloud',bus:'Cloud, cybersecurity, software subscriptions'}
+};
+const CATS={
+ dev:{n:'End-user computing',e:'BCT',b:'once',g:['hw','eu'],req:'part',f:[['type','Device type',0,['Laptop','Desktop','All-in-one','Workstation','Tablet','Monitor','Accessory']],['oem','OEM'],['part','Part no. *'],['cfg','Description (spec summary)',1],['war','Warranty'],['bid','OEM bid ID (internal)'],['bidx','Bid expiry (internal)',0,'date']]},
+ srv:{n:'Servers & storage',e:'BCT',b:'once',g:['hw','infra','dc'],req:'part',f:[['type','Line type',0,['Server','Storage','Licence','Support / warranty']],['oem','OEM'],['part','Part no. *'],['cfg','Description',1],['term','Term / coverage (e.g. 3Y 24×7×4)'],['bid','OEM bid ID (internal)'],['bidx','Bid expiry (internal)',0,'date'],['comps','Technical detail, one component per line: part no | description | qty (paste from configurator)',2,'area']]},
+ net:{n:'Networking',e:'BCT',b:'once',g:['hw','infra','nw'],req:'part',f:[['type','Line type',0,['Hardware','Licence / subscription','Support / warranty']],['oem','OEM'],['part','Part no. *'],['cfg','Description',1],['term','Term / coverage (e.g. 3Y, 8×5 NBD)'],['bid','OEM bid ID (internal)'],['bidx','Bid expiry (internal)',0,'date'],['comps','Technical detail, one component per line: part no | description | qty | site (site optional; with sites, qty is the quantity at that site)',2,'area']]},
+ av:{n:'AV & connectivity',e:'BCT',b:'pick',g:'hw',f:[['oem','OEM / provider'],['part','Part no. / plan'],['cfg','Description',1]]},
+ cld:{n:'Cloud',e:'SDC',b:'mon',g:'cloud',f:[['oem','Provider'],['part','Service / SKU'],['cfg','Spec & region',1],['term','Term (months)']]},
+ sec:{n:'Cybersecurity licences',e:'SDC',b:'lic',g:['lic','secl'],req:'part',f:[['oem','OEM'],['part','SKU *'],['cfg','Product and plan',1],['unit','Unit',0,['Endpoint','User','Device','Server','Mailbox','GB']],['basis','Rate is',0,['Per unit per month','Per unit per year']],['term','Term (months) *'],['bfreq','Billing',0,['Annual','Monthly','Upfront for term']],['start','Start date *',0,'date'],['bid','OEM / CSP bid ID (internal)'],['bidx','Bid expiry (internal)',0,'date']]},
+ sub:{n:'Software subscriptions',e:'SDC',b:'lic',g:['lic','swl'],req:'part',f:[['oem','Publisher'],['part','SKU *'],['cfg','Product and plan',1],['unit','Unit',0,['User','Device','Mailbox','Licence','GB']],['basis','Rate is',0,['Per unit per month','Per unit per year']],['term','Term (months) *'],['bfreq','Billing',0,['Annual','Monthly','Upfront for term']],['start','Start date *',0,'date'],['bid','OEM / CSP bid ID (internal)'],['bidx','Bid expiry (internal)',0,'date']]},
+ svc:{n:'Professional & managed services',e:'*',b:'pick',g:'svc',f:[['cfg','Scope',1],['term','Term (months)']]}
+};
+const BILL={once:'One-time',mon:'Monthly recurring',ann:'Annual recurring',lic:'Subscription with term and dates'};
+const PAY=['100% advance','50% advance, 50% on delivery','70% advance, 30% on delivery','100% against delivery','30 days from invoice','45 days from invoice'];
+const DEL=['1–2 weeks','2–4 weeks','4–6 weeks','6–8 weeks','8–12 weeks'];
+const TC={
+ gen:['All prices are in INR and exclusive of GST, which is charged at the rate in force on the invoice date.',
+  'This quotation is valid for {v} days from its date of issue.',
+  'Payment terms: {p}. Late payment attracts interest at 18% per annum.',
+  'Purchase orders must quote this quotation number and revision. Confirmed orders cannot be cancelled.',
+  'Disputes are subject to the jurisdiction of courts in Hyderabad.'],
+ hw:['Delivery within {d} of receipt of a valid PO and payment as per terms, subject to OEM availability.','{pd}',
+  'Warranty is as offered by the OEM and is serviced by the OEM\'s authorised service network.',
+  'Risk passes on delivery; title passes on receipt of full payment. Goods once delivered are not returnable.',
+  'Installation and configuration are not included unless quoted as a separate line item.'],
+ eu:['Configure-to-order units cannot be cancelled or returned once the order is placed with the OEM.',
+  'Dead-on-arrival units must be reported within the OEM\'s DOA window, typically 7 days from delivery.',
+  'Warranty starts from the OEM invoice date.',
+  'Serial numbers are shared with the delivery documents.'],
+ infra:['The customer provides rack space, power, cooling and network readiness at site before delivery.',
+  'Compatibility with third-party hardware or software is not guaranteed unless validated in writing.',
+  'Support and warranty coverage starts from the OEM invoice date for the term stated against each line.',
+  'Prices are based on the INR–USD exchange rate on the quote date; a movement of more than 2% before PO entitles a price revision.'],
+ dc:['Usable storage capacity is indicative and depends on RAID level, formatting and OEM overheads.'],
+ nw:['Licences and subscriptions are activated on order with the OEM, run for the term stated against each line, and are non-refundable.'],
+ cloud:['Cloud consumption is billed monthly in arrears on actual usage as reported by the provider; quoted amounts are estimates.',
+  'USD-denominated services are billed at the exchange rate on the invoice date.',
+  'Committed-term services cannot be cancelled or reduced during the committed term.'],
+ lic:['Licences and subscriptions are activated on order and are non-refundable. The full term stated against each line is payable.',
+  'Each line runs from its start date for the term stated. Additional seats are quoted separately with their own term and end date.',
+  'Seat or endpoint counts can be reduced only at renewal. Renewal is not automatic; a fresh quotation is issued before expiry.',
+  'Price changes by the publisher or OEM at renewal are passed through.',
+  'USD-priced licences are billed at the INR–USD exchange rate on the invoice date.'],
+ swl:['Subscriptions can be cancelled only within the publisher\'s cancellation window after purchase or renewal; after that window the full term is payable.'],
+ secl:['Protection covers only the number of endpoints or users licensed. Usage above the licensed count is trued up at the prevailing rate.',
+  'Deployment, onboarding and policy configuration are not included unless quoted as a separate service line.'],
+ svc:['Services are limited to the stated scope; any change is handled through a written change request.',
+  'Recurring services are billed in advance for each billing cycle.']
+};
+
+let now=new Date();let uid=0;
+const L=(cat,f,qty,price,cost,bill)=>({id:++uid,cat,f,qty,price,cost,gst:18,bill:bill||'once'});
+// Entity details printed on the quote footer: CONFIGURE before go-live
+ENT.BCT.legal='GSTIN to be configured · Hyderabad · Bangalore · Delhi';
+ENT.SDC.legal='GSTIN to be configured · Hyderabad · Bangalore · Delhi';
+const blank=()=>({ent:'BCT',qn:'',rev:0,cust:{name:'',attn:'',gst:'',addr:''},v:15,p:'30 days from invoice',d:'2–4 weeks',pd:'Allowed',dev:{on:false,text:''},items:[]});
+const S=blank();
+let ME=null,Q=null,dirty=false;
+
+const catsFor=e=>Object.entries(CATS).filter(([,c])=>c.e===e||c.e==='*');
+const billOf=it=>CATS[it.cat].b==='pick'?it.bill:CATS[it.cat].b;
+const mgOf=it=>it.cost>0&&it.price>0?(it.price-it.cost)/it.price*100:null;
+const qno=()=>S.qn?`${S.qn}-R${S.rev}`:'Not saved yet';
+const until=()=>{const d=new Date(now);d.setDate(d.getDate()+(parseInt(S.v)||0));return d};
+
+function issues(){
+ const r=[];
+ if(!S.cust.name.trim())r.push('Customer name missing');
+ if(!S.items.length)r.push('No line items');
+ S.items.forEach((it,i)=>{const m=mgOf(it);if(!(it.price>0)||!(it.qty>0))r.push(`Line ${i+1}: qty or price missing`);else if(m!==null&&m<MIN_MARGIN)r.push(`Line ${i+1}: margin ${m.toFixed(1)}% below ${MIN_MARGIN}%`)});
+ if(!(parseInt(S.v)>0))r.push('Quote validity missing');
+ S.items.forEach((it,i)=>{const c=CATS[it.cat];if(c.req&&!String(it.f[c.req]||'').trim())r.push(`Line ${i+1}: part no. missing`);if(it.f.bidx&&new Date(it.f.bidx+'T23:59')<until())r.push(`Line ${i+1}: quote valid beyond OEM bid expiry (${fmtD(new Date(it.f.bidx+'T00:00'))})`)});
+ S.items.forEach((it,i)=>{if(it.cat!=='net'||!it.f.comps)return;const rows=String(it.f.comps).split('\n').map(r=>r.split(/\t|\|/).map(s=>s.trim()));if(!rows.some(r=>r[3]))return;const m=rows.filter(r=>r[0]&&r[0]===String(it.f.part||'').trim());if(m.length){const sum=m.reduce((a,r)=>a+(parseFloat(r[2])||0),0);if(sum!==+it.qty)r.push(`Line ${i+1}: site quantities total ${sum}, commercial qty is ${it.qty}`)}});
+ S.items.forEach((it,i)=>{if(CATS[it.cat].b!=='lic')return;if(!lTerm(it))r.push(`Line ${i+1}: licence term missing`);if(!it.f.start)r.push(`Line ${i+1}: licence start date missing`)});
+ const srvT=S.items.filter(i=>i.cat==='srv').map(i=>i.f.type||'Server');if(srvT.some(t=>t==='Server'||t==='Storage')&&!srvT.includes('Support / warranty'))r.push('Server/storage quoted without a support / warranty line');
+ if(S.dev.on&&!S.dev.text.trim())r.push('Non-standard terms ticked but not described');
+ return r;
+}
+
+function field(label,key,val,opts,cls=''){
+ const v=esc(val);
+ const ctl=opts?`<select data-k="${key}">${opts.map(o=>`<option${String(o)===String(val)?' selected':''}>${esc(o)}</option>`).join('')}</select>`:`<input data-k="${key}" value="${v}">`;
+ return `<label class="${cls}">${label}${ctl}</label>`;
+}
+function lineHTML(it){
+ const c=CATS[it.cat],id=it.id,inp=(f,l,v,t='text',cls='')=>`<label class="${cls}">${l}<input type="${t}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} data-i="${id}" data-f="${f}" value="${esc(v)}"></label>`;
+ return `<div class="ln">${c.f.map(([k,l,w,o])=>o==='area'?`<label class="full">${l}<textarea data-i="${id}" data-f="${k}" rows="4">${esc(it.f[k]||'')}</textarea></label><div class="full imp"><label class="btn sm">Import Excel or CSV<input type="file" accept=".xlsx,.xls,.csv" data-imp="${id}" hidden></label><button class="btn sm" data-act="tpl">Download template</button><span id="im${id}" role="status"></span></div>`:Array.isArray(o)?`<label>${l}<select data-i="${id}" data-f="${k}">${o.map(x=>`<option${x===(it.f[k]||o[0])?' selected':''}>${x}</option>`).join('')}</select></label>`:inp(k,l,it.f[k]||'',o==='date'?'date':'text',(w?'wide ':'')+(k==='bid'||k==='bidx'?'int':''))).join('')}
+  ${inp('qty','Qty',it.qty,'number')}${inp('price','Unit price ₹',it.price,'number')}${inp('cost','Unit cost ₹ (internal)',it.cost,'number','int')}
+  <label>GST %<select data-i="${id}" data-f="gst">${[18,28,12,5,0].map(g=>`<option${g==it.gst?' selected':''}>${g}</option>`).join('')}</select></label>
+  ${c.b==='pick'?`<label>Billing<select data-i="${id}" data-f="bill">${Object.entries(BILL).map(([k,l])=>`<option value="${k}"${k===it.bill?' selected':''}>${l}</option>`).join('')}</select></label>`:`<label>Billing<input disabled value="${BILL[c.b]}"></label>`}
+  <span class="mg" id="mg${id}"></span><button class="del" data-act="del" data-i="${id}" aria-label="Remove line">Remove</button></div>`;
+}
+function renderBuilder(msg=''){
+ document.documentElement.style.setProperty('--acc',ENT[S.ent].col);
+ const ro=!canEdit();
+ $('#builder').innerHTML=`<fieldset class="fs"${ro?' disabled':''}>
+ <div class="card"><h2>Issuing entity <small>Decides letterhead, GSTIN and allowed categories</small></h2>
+  <div class="ents">${Object.entries(ENT).map(([k,e])=>`<button class="ent" data-act="ent" data-e="${k}" aria-pressed="${S.ent===k}"${S.qn?' disabled':''}><b>${e.short}</b><span>${e.bus}</span></button>`).join('')}</div>
+  <p id="msg">${esc(msg)||(S.qn?'Entity is fixed once the quote number is issued.':'')}</p></div>
+ <div class="card"><h2>Customer & quote <small>${esc(qno())}</small></h2><div class="g">
+  ${field('Customer name','cust.name',S.cust.name)}${field('Attention','cust.attn',S.cust.attn)}${field('Customer GSTIN','cust.gst',S.cust.gst)}${field('Address','cust.addr',S.cust.addr)}
+  </div></div>
+ <div class="card"><h2>Commercial terms <small>Validity is free; the rest from approved options</small></h2><div class="g">
+  <label>Validity (days)<input type="number" min="1" inputmode="numeric" data-k="v" value="${esc(S.v)}"></label>${field('Payment','p',S.p,PAY)}${field('Delivery','d',S.d,DEL)}${field('Partial deliveries','pd',S.pd,['Allowed','Not allowed'])}</div></div>
+ ${catsFor(S.ent).map(([k,c])=>{const its=S.items.filter(i=>i.cat===k);return `<div class="card"><h2>${c.n} <small>${c.b==='pick'?'One-time or recurring':BILL[c.b]}</small></h2>${its.map(lineHTML).join('')}<button class="add" data-act="add" data-c="${k}">+ Add ${c.n.toLowerCase()} line</button></div>`}).join('')}
+ <div class="card"><h2>Terms & conditions <small>${TC_VER}, locked</small></h2>
+  <p class="note" style="margin:0 0 10px">Clauses are assembled from the categories on this quote. Sample clauses shown; load your finance- and legal-approved set before rollout.</p>
+  <label class="chk"><input type="checkbox" data-k="dev.on"${S.dev.on?' checked':''}> This deal needs non-standard terms</label>
+  ${S.dev.on?`<label style="margin-top:10px">Deviation, exactly as it should print<textarea data-k="dev.text">${esc(S.dev.text)}</textarea></label>
+  <p class="note">Printed as an addendum. The standard clauses never change. Approving the quote approves the deviation.</p>`:''}
+ </div></fieldset>`;
+ margins();
+}
+function margins(){S.items.forEach(it=>{const el=$('#mg'+it.id);if(!el)return;const m=mgOf(it);el.className='mg '+(m===null?'':m<MIN_MARGIN?'low':'fine');el.textContent=m===null?'Margin: add cost':`Margin ${m.toFixed(1)}%`})}
+
+function desc(it){const f=it.f,c=CATS[it.cat];const head=[f.oem,f.part].filter(Boolean).join(' ');const rest=[f.cfg,f.war,f.lic].filter(Boolean);
+ return head?`<b>${esc(head)}</b>${rest.length?`<div class="sub">${esc(rest.join(' · '))}</div>`:''}`:`<b>${esc(f.cfg||c.n)}</b>`}
+function desc2(it){const f=it.f;const extra=[f.war&&('Warranty: '+f.war),f.lic&&('Licence: '+f.lic),f.term&&(it.cat==='srv'||it.cat==='net')&&('Term: '+f.term),it.ann&&('Technical detail: '+it.ann)].filter(Boolean);return `${f.type?`<div class="sub">${esc(f.type)}</div>`:''}${esc(f.cfg||CATS[it.cat].n)}${extra.length?`<div class="sub">${esc(extra.join(' · '))}</div>`:''}`}
+const mRate=i=>String(i.f.basis||'').includes('year')?i.price/12:i.price;
+const lTerm=i=>parseInt(i.f.term)||0;
+const lTcv=i=>i.qty*mRate(i)*lTerm(i);
+const lCycle=i=>{const b=i.f.bfreq||'Annual';return b==='Monthly'?i.qty*mRate(i):b==='Annual'?i.qty*mRate(i)*Math.min(12,lTerm(i)||12):lTcv(i)};
+const lEnd=i=>{if(!i.f.start||!lTerm(i))return null;const d=new Date(i.f.start+'T00:00');d.setMonth(d.getMonth()+lTerm(i));d.setDate(d.getDate()-1);return d};
+function calc(){
+ const once=S.items.filter(i=>billOf(i)==='once'),rec=S.items.filter(i=>billOf(i)==='mon'||billOf(i)==='ann');
+ const sub=once.reduce((a,i)=>a+i.qty*i.price,0),gst=once.reduce((a,i)=>a+i.qty*i.price*i.gst/100,0);
+ const mon=rec.filter(i=>billOf(i)==='mon').reduce((a,i)=>a+i.qty*i.price,0),ann=rec.filter(i=>billOf(i)==='ann').reduce((a,i)=>a+i.qty*i.price,0);
+ const lic={};for(const c of ['sub','sec']){const its=S.items.filter(i=>i.cat===c);lic[c]={its,tcv:its.reduce((a,i)=>a+lTcv(i),0),gst:its.reduce((a,i)=>a+lTcv(i)*i.gst/100,0)}}
+ const recT=rec.filter(i=>parseInt(i.f.term)>0),recTcv=recT.reduce((a,i)=>a+i.qty*i.price*(billOf(i)==='mon'?parseInt(i.f.term):parseInt(i.f.term)/12),0);
+ return {once,rec,sub,gst,mon,ann,lic,recTcv,recNoTerm:rec.length-recT.length};
+}
+function renderPaper(){
+ const E=ENT[S.ent],k=calc(),iss=issues();let n=0;
+ const groups=list=>Object.keys(CATS).filter(c=>list.some(i=>i.cat===c));
+ const parseC=i=>String(i.f.comps||'').split('\n').map(r=>r.split(/\t|\|/).map(s=>s.trim())).filter(r=>r.some(Boolean));
+ let ax=0;const annex=k.once.filter(i=>(i.cat==='srv'||i.cat==='net')&&String(i.f.comps||'').trim()).map(i=>{i.ann='Annexure '+(++ax);const rows=parseC(i),sited=rows.some(r=>r[3]);
+  const tb=rs=>`<div class="scroll"><table><thead><tr><th>Part no.</th><th>Description</th><th class="n">${sited?'Qty':'Qty per unit'}</th></tr></thead><tbody>${rs.map(r=>`<tr><td class="pn">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`;
+  const body=sited?[...new Set(rows.map(r=>r[3]||'Unassigned'))].map(st=>`<div class="site">${esc(st)}</div>`+tb(rows.filter(r=>(r[3]||'Unassigned')===st))).join(''):tb(rows);
+  return `<div class="anx"><b>${i.ann}: ${esc([i.f.oem,i.f.part].filter(Boolean).join(' '))}</b> · ${esc(i.f.cfg)} · ${i.qty} unit${i.qty>1?'s':''}${sited?` across ${new Set(rows.map(r=>r[3]||'Unassigned')).size} sites`:''}${body}</div>`}).join('');
+ S.items.forEach(i=>{if(!((i.cat==='srv'||i.cat==='net')&&String(i.f.comps||'').trim()))delete i.ann});
+ const onceRows=groups(k.once).map(c=>`<tr class="grp"><td colspan="8">${CATS[c].n}</td></tr>`+k.once.filter(i=>i.cat===c).map(i=>`<tr><td>${++n}</td><td>${esc(i.f.oem)||'—'}</td><td class="pn">${esc(i.f.part)||'—'}</td><td>${desc2(i)}</td><td class="n">${inr(i.price)}</td><td class="n">${i.qty}</td><td class="n">${i.gst}%</td><td class="n">${inr(i.qty*i.price)}</td></tr>`).join('')).join('');
+ let m=0;
+ const recRows=k.rec.map(i=>`<tr><td>R${++m}</td><td>${desc(i)}<div class="sub">${CATS[i.cat].n}</div></td><td class="n">${i.qty}</td><td class="n">${inr(i.price)}</td><td class="n hide-s">${i.f.term?esc(i.f.term)+' mo':'—'}</td><td class="n">${inr(i.qty*i.price)}<div class="sub">${billOf(i)==='mon'?'per month':'per year'}</div></td></tr>`).join('');
+ const gs=['gen',...new Set(S.items.flatMap(i=>[].concat(CATS[i.cat].g)))];
+ const clauses=gs.flatMap(g=>TC[g]).map(t=>t.replace('{v}',S.v).replace('{p}',S.p.toLowerCase()).replace('{d}',S.d).replace('{pd}',S.pd==='Allowed'?'Partial deliveries are allowed and are invoiced as delivered.':'Goods are delivered in full in a single consignment; partial deliveries are not accepted.'));
+ let sl=0;const nx=()=>String.fromCharCode(65+sl++);
+ const secs=[k.once.length&&['One-time charges',k.sub],(k.recTcv>0)&&['Recurring charges over their term',k.recTcv],k.lic.sub.its.length&&['Software subscriptions, contract value',k.lic.sub.tcv],k.lic.sec.its.length&&['Cybersecurity licences, contract value',k.lic.sec.tcv]].filter(Boolean);
+ $('#paper').innerHTML=`${Q&&Q.status==='APPROVED'?'':`<div class="wm">${Q&&Q.status==='SUBMITTED'?'PENDING':'DRAFT'}</div>`}
+ <div class="lh"><div><div class="nm">${E.name}</div><div class="tg">${esc(E.tag)}</div></div>
+  <div class="qt"><b>Quotation</b>${esc(qno())}</div></div>
+ <div class="kv"><div><span>To</span><b>${esc(S.cust.name)||'—'}</b><br>${esc(S.cust.attn)}<br>${esc(S.cust.addr)}${S.cust.gst?'<br>GSTIN '+esc(S.cust.gst):''}</div>
+  <div><span>Date</span>${fmtD(now)}<span style="margin-top:6px">Valid until</span>${fmtD(until())}</div>
+  <div><span>Payment</span>${esc(S.p)}<span style="margin-top:6px">Delivery</span>${esc(S.d)} · partial ${S.pd==='Allowed'?'allowed':'not allowed'}</div></div>
+ ${k.once.length?`<h3>${nx()}. One-time charges</h3><div class="scroll"><table class="ot"><thead><tr><th>#</th><th>OEM</th><th>Part no.</th><th>Description</th><th class="n">Unit price</th><th class="n">Qty</th><th class="n">GST</th><th class="n">Amount</th></tr></thead><tbody>${onceRows}</tbody></table></div>
+ <div class="tot"><div><span>Subtotal</span><span>${inr(k.sub)}</span></div><div><span>GST</span><span>${inr(k.gst)}</span></div><div class="gt"><span>Total one-time</span><span>${inr(k.sub+k.gst)}</span></div></div>`:''}
+ ${k.rec.length?`<h3>${nx()}. Recurring charges</h3><table><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th><th class="n">Unit rate</th><th class="n hide-s">Term</th><th class="n">Amount</th></tr></thead><tbody>${recRows}</tbody></table>
+ <div class="tot">${k.mon?`<div><span>Monthly recurring (excl. GST)</span><span>${inr(k.mon)}</span></div>`:''}${k.ann?`<div><span>Annual recurring (excl. GST)</span><span>${inr(k.ann)}</span></div>`:''}<div class="sub" style="justify-content:flex-end">GST extra as applicable on each invoice</div></div>`:''}
+ ${['sub','sec'].filter(c=>k.lic[c].its.length).map(c=>{const L2=k.lic[c];return `<h3>${nx()}. ${CATS[c].n}</h3><div class="scroll"><table class="lt"><thead><tr><th>#</th><th>${c==='sub'?'Publisher':'OEM'}</th><th>SKU</th><th>Description</th><th class="n">Rate</th><th class="n">Qty</th><th class="n">GST</th><th class="n">Per billing cycle</th><th class="n">Contract value</th></tr></thead><tbody>${L2.its.map(i=>{const e=lEnd(i);return `<tr><td>${++n}</td><td>${esc(i.f.oem)||'—'}</td><td class="pn">${esc(i.f.part)||'—'}</td><td>${esc(i.f.cfg)||'—'}<div class="sub">${lTerm(i)} months · ${i.f.start?fmtD(new Date(i.f.start+'T00:00')):'start date pending'}${e?' to '+fmtD(e):''}</div></td><td class="n">${inr(i.price)}<div class="sub">per ${esc(String(i.f.unit||'unit').toLowerCase())} per ${String(i.f.basis||'').includes('year')?'year':'month'}</div></td><td class="n">${i.qty}</td><td class="n">${i.gst}%</td><td class="n">${inr(lCycle(i))}<div class="sub">${esc(i.f.bfreq==='Upfront for term'?'upfront, full term':(i.f.bfreq||'Annual').toLowerCase())}</div></td><td class="n">${inr(lTcv(i))}</td></tr>`}).join('')}</tbody></table></div>
+ <div class="tot"><div><span>Contract value (excl. GST)</span><span>${inr(L2.tcv)}</span></div><div><span>GST</span><span>${inr(L2.gst)}</span></div><div class="gt"><span>Total contract value</span><span>${inr(L2.tcv+L2.gst)}</span></div></div>`}).join('')}
+ ${secs.length>1?`<div class="sum"><b>Quote value summary (excl. GST)</b>${secs.map(([l,v])=>`<div><span>${l}</span><span>${inr(v)}</span></div>`).join('')}<div class="gt"><span>Total value of this quote</span><span>${inr(secs.reduce((a,[,v])=>a+v,0))}</span></div>${k.recNoTerm?`<div class="sub">Excludes ${k.recNoTerm} recurring line${k.recNoTerm>1?'s':''} with no term.</div>`:''}</div>`:''}
+ ${!S.items.length?'<div class="empty">No line items yet.</div>':''}
+ ${annex?`<h3>${nx()}. Technical details</h3>${annex}`:''}
+ <h3>Terms and conditions</h3><ol>${clauses.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>
+ ${S.dev.on?`<div class="devbox"><b>Addendum: non-standard terms</b><br>${esc(S.dev.text)||'<i>Not filled in</i>'}<div class="sub">${Q&&Q.status==='APPROVED'?'Approved by '+esc(Q.decidedBy):'Subject to approval'}. Where this addendum conflicts with the clauses above, the addendum applies.</div></div>`:''}
+ <div class="ft"><span>${E.name}${S.ent==='SDC'?' (3S Datacloud)':''} · ${esc(E.legal)}</span><span>${TC_VER} · ${Q&&Q.status==='APPROVED'?'approved by '+esc(Q.decidedBy)+' on '+fmtD(new Date(Q.decidedAt)):'not approved'}</span></div>`;
+ $('#status').innerHTML=iss.length?`<span class="pill bad">${iss.length} check${iss.length>1?'s':''} flagged</span>`:'<span class="pill ok">All checks pass</span>';
+ renderBanner(iss);
+}
+function payload(){const k=calc();return {quoteNo:qno(),entity:ENT[S.ent].name,date:now.toLocaleDateString('en-CA'),validUntil:until().toLocaleDateString('en-CA'),customer:S.cust,
+ commercial:{validityDays:parseInt(S.v)||0,paymentTerms:S.p,delivery:S.d,partialDelivery:S.pd==='Allowed'},tcVersion:TC_VER,deviation:S.dev.on?S.dev:null,
+ lines:S.items.map(i=>({category:i.cat,billing:billOf(i),fields:i.f,...(billOf(i)==='lic'?{endDate:lEnd(i)?lEnd(i).toLocaleDateString('en-CA'):null,contractValue:lTcv(i)}:{}),qty:+i.qty,unitPrice:+i.price,unitCost:+i.cost,gstRate:+i.gst})),
+ totals:{oneTimeSubtotal:k.sub,oneTimeGst:k.gst,monthlyRecurring:k.mon,annualRecurring:k.ann,softwareContractValue:k.lic.sub.tcv,securityContractValue:k.lic.sec.tcv,quoteValue:k.sub+k.recTcv+k.lic.sub.tcv+k.lic.sec.tcv},status:issues().length?'NEEDS_APPROVAL':'READY',issues:issues()}}
+
+let XL=null;
+const loadXL=()=>XL||(XL=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>{XL=null;no(new Error('Could not load the Excel reader. Check your connection and try again.'))};document.head.appendChild(s)}));
+async function importX(inp){const it=S.items.find(x=>x.id==inp.dataset.imp),f=inp.files[0];if(!f||!it)return;const say=t=>{const m=document.getElementById('im'+it.id);if(m)m.textContent=t};say('Reading '+f.name+'…');
+ try{const X=await loadXL();const wb=X.read(await f.arrayBuffer());let out=null;
+  for(const n of wb.SheetNames){const rows=X.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false});
+   for(let r=0;r<Math.min(rows.length,40)&&!out;r++){const hd=(rows[r]||[]).map(c=>String(c).toLowerCase().trim());
+    const di=hd.findIndex(c=>/desc/.test(c)),pi=hd.findIndex((c,i)=>i!==di&&/part|sku|mtm|feature code|product (no|code|number)|item (no|code)/.test(c)),qi=hd.findIndex(c=>/^qty|quantity/.test(c)),si=hd.findIndex(c=>/site|location|branch/.test(c));
+    if(pi>-1&&di>-1)out=rows.slice(r+1).map(x=>[x[pi],x[di],qi>-1?x[qi]:1,si>-1?x[si]:''].map(v=>String(v??'').replace(/\|/g,'/').replace(/\s+/g,' ').trim())).filter(x=>x[0]||x[1])}
+   if(out)break}
+  if(!out||!out.length)throw new Error('No columns headed part no. and description found in '+f.name+'. Use the template.');
+  it.f.comps=out.map(x=>(x[3]?x:x.slice(0,3)).join(' | ')).join('\n');renderBuilder();renderPaper();say(`Imported ${out.length} components from ${f.name}${out.some(x=>x[3])?', with sites. Qty is read as quantity at each site.':'. Check qty is per unit, not total.'}`)}
+ catch(e){say(e.message||'Could not read that file.')}inp.value=''}
+const dlBlob=(b,n)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)};
+async function tpl(){try{const X=await loadXL();
+  const wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet([['Part No','Description','Qty','Site']]);ws['!cols']=[{wch:22},{wch:70},{wch:10},{wch:24}];X.utils.book_append_sheet(wb,ws,'Technical detail');
+  const hw=X.utils.aoa_to_sheet([['How to use'],['Servers and storage: one row per component of ONE unit, leave Site blank. Qty is per unit.'],['Networking, multi-site: one row per component per site, fill Site. Qty is the quantity at that site.'],['Keep the header row as it is. Extra columns are ignored.'],['OEM configurator exports also import if they have part no., description and qty columns.']]);hw['!cols']=[{wch:90}];X.utils.book_append_sheet(wb,hw,'How to use');
+  dlBlob(new Blob([X.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Technical detail template.xlsx')}
+ catch(e){toast(e.message||'Could not build the template',1)}}
+
+// ---------- register workflow ----------
+const api=async(m,u,b)=>{const r=await fetch('/api/'+u,{method:m,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined});
+ if(r.status===401){location.href='/.auth/login/aad?post_login_redirect_uri='+encodeURIComponent(location.pathname+location.hash);throw new Error('Signing you in…')}
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`Request failed (${r.status})`);return j};
+const locked=()=>!!Q&&!['DRAFT','REJECTED'].includes(Q.status);
+const canEdit=()=>!!ME&&!locked()&&(!Q||Q.owner===ME.email||ME.approver);
+function toast(t,bad){const el=$('#toast');el.textContent=t;el.className=bad?'bad':'';el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,4500)}
+function load(v){Q=v?{...v,doc:undefined}:null;const st=v?v.doc.state:blank();for(const k of Object.keys(S))delete S[k];Object.assign(S,blank(),st);
+ if(v){S.qn=v.number;S.rev=v.rev}uid=Math.max(0,...S.items.map(i=>+i.id||0));now=v&&v.status==='APPROVED'&&v.decidedAt?new Date(v.decidedAt):v?new Date(v.updatedAt):new Date();dirty=false;
+ history.replaceState(null,'',v?`#${v.key}-${v.rev}`:location.pathname);renderBuilder();renderPaper();renderBar()}
+function renderBar(){const st=Q?Q.status:'NEW',show=(id,on)=>{$('#'+id).hidden=!on};
+ $('#who').textContent=ME?`${ME.name}${ME.approver?' · approver':''}`:'';
+ $('#wf').innerHTML=`<span class="chip ${st}">${Q?esc(Q.number)+' R'+Q.rev+' · '+st.toLowerCase():'New quote, not saved'}</span>`;
+ show('b-save',canEdit());show('b-submit',canEdit());show('b-approve',!!ME&&ME.approver&&st==='SUBMITTED');show('b-reject',!!ME&&ME.approver&&st==='SUBMITTED');
+ show('b-revise',st==='APPROVED'&&(Q.owner===ME?.email||ME?.approver));show('b-pdf',st==='APPROVED');show('b-export',!!ME&&ME.approver);
+ $('#b-save').textContent=dirty||!Q?'Save draft':'Saved'}
+function renderBanner(iss){const b=$('#banner');if(!b)return;let h='';
+ if(Q&&Q.status==='REJECTED')h+=`<div class="msg bad"><b>Rejected by ${esc(Q.decidedBy)}:</b> ${esc(Q.note)}<br>Fix it and submit again.</div>`;
+ if(Q&&Q.status==='SUBMITTED')h+=`<div class="msg"><b>${ME&&ME.approver?'Waiting for your approval.':'Submitted, waiting for approval.'}</b> ${esc(Q.ownerName)} submitted this ${Q.submittedAt?fmtD(new Date(Q.submittedAt)):''}.${ME&&ME.approver?'<textarea id="note" placeholder="Note to the rep (needed to reject)"></textarea>':''}</div>`;
+ if(iss.length&&(!Q||Q.status!=='APPROVED'))h+=`<div class="msg"><b>Checks for the approver</b><ul>${iss.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`;
+ const keep=$('#note')?.value;b.innerHTML=h;if(keep&&$('#note'))$('#note').value=keep}
+async function saveQ(){const body={state:{...S},summary:payload()};const v=Q?await api('PUT',`quotes/${Q.key}/${Q.rev}`,body):await api('POST','quotes',body);load(v);return v}
+async function openList(){$('#drawer').hidden=false;$('#qlist').textContent='Loading…';try{listCache=await api('GET','quotes');drawList()}catch(e){$('#qlist').textContent=e.message}}
+let listCache=[];
+function drawList(){const f=$('#flt').value,rows=listCache.filter(q=>!f||q.status===f).sort((a,b)=>(b.status==='SUBMITTED')-(a.status==='SUBMITTED'));
+ $('#qlist').innerHTML=rows.length?`<table><thead><tr><th>Quote</th><th>Customer</th>${ME.approver?'<th>Owner</th>':''}<th class="n">Value</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(q=>`<tr data-act="open" data-k="${esc(q.key)}" data-r="${q.rev}"><td>${esc(q.number)} R${q.rev}</td><td>${esc(q.customer)||'—'}</td>${ME.approver?`<td>${esc(q.ownerName)}</td>`:''}<td class="n">${inr(q.value)}</td><td><span class="chip ${esc(q.status)}">${esc(q.status.toLowerCase())}</span></td><td>${fmtD(new Date(q.updatedAt))}</td></tr>`).join('')}</tbody></table>`:'<p class="note">No quotes yet.</p>'}
+const csvCell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+async function exportReg(){const rows=await api('GET','export');const stamp=new Date().toLocaleDateString('en-CA');
+ dlBlob(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'}),`Quote register ${stamp}.json`);
+ const cols=['number','rev','status','entity','customer','value','ownerName','owner','createdAt','submittedAt','decidedBy','decidedAt','note'];
+ dlBlob(new Blob(['\ufeff'+[cols.join(','),...rows.map(r=>cols.map(c=>csvCell(r[c])).join(','))].join('\r\n')],{type:'text/csv'}),`Quote register ${stamp}.csv`)}
+async function act(a,t){
+ if(a==='list')return openList();
+ if(a==='close')return void($('#drawer').hidden=true);
+ if(a==='open'){if(dirty&&!confirm('Discard unsaved changes?'))return;$('#drawer').hidden=true;return load(await api('GET',`quotes/${t.dataset.k}/${t.dataset.r}`))}
+ if(a==='new'){if(dirty&&!confirm('Discard unsaved changes?'))return;return load(null)}
+ if(a==='save'){const v=await saveQ();return toast(`Saved ${v.number} R${v.rev}`)}
+ if(a==='submit'){if(dirty||!Q)await saveQ();load(await api('POST',`quotes/${Q.key}/${Q.rev}/submit`));return toast('Submitted for approval')}
+ if(a==='approve'){if(!confirm(`Approve ${Q.number} R${Q.rev}? It becomes locked and downloadable.`))return;load(await api('POST',`quotes/${Q.key}/${Q.rev}/approve`,{note:$('#note')?.value||''}));return toast('Approved')}
+ if(a==='reject'){const note=$('#note')?.value||'';if(!note.trim()){$('#note')?.focus();return toast('Add a note saying what to fix',1)}load(await api('POST',`quotes/${Q.key}/${Q.rev}/reject`,{note}));return toast('Rejected and sent back')}
+ if(a==='revise'){load(await api('POST',`quotes/${Q.key}/${Q.rev}/revise`));return toast(`Revision R${Q.rev} created as a draft`)}
+ if(a==='pdf'){const t0=document.title;document.title=`${Q.number} R${Q.rev} ${S.cust.name}`.replace(/[\/\\:*?"<>|]+/g,'-');window.print();document.title=t0;return}
+ if(a==='export')return exportReg();
+}
+const B=$('#builder');
+B.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.imp)importX(e.target)});
+function onEdit(e){const t=e.target;if(!canEdit())return;dirty=true;renderBar();
+ if(t.dataset.i){const it=S.items.find(x=>x.id==t.dataset.i),f=t.dataset.f;if(!it)return;
+  if(['qty','price','cost','gst'].includes(f))it[f]=+t.value||0;else if(f==='bill')it.bill=t.value;else it.f[f]=t.value;margins();renderPaper();return}
+ const k=t.dataset.k;if(!k)return;const v=t.type==='checkbox'?t.checked:t.value;
+ const [a,b]=k.split('.');if(b)S[a][b]=v;else S[a]=v;
+ if(k==='dev.on'||k==='rev')renderBuilder();renderPaper();}
+B.addEventListener('input',onEdit);B.addEventListener('change',e=>{if(e.target.tagName==='SELECT'||e.target.type==='checkbox')onEdit(e)});
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;
+ if(['list','close','open','new','save','submit','approve','reject','revise','pdf','export'].includes(a)){t.disabled=true;try{await act(a,t)}catch(x){toast(x.message||'Something went wrong',1)}finally{t.disabled=false}return}
+ if(a==='add'){dirty=true;const f0={};CATS[t.dataset.c].f.forEach(([k,,,o])=>{if(Array.isArray(o))f0[k]=o[0]});if(CATS[t.dataset.c].b==='lic')f0.term='12';S.items.push(L(t.dataset.c,f0,1,0,0,CATS[t.dataset.c].b==='pick'?'once':CATS[t.dataset.c].b));renderBuilder()}
+ if(a==='del'){dirty=true;S.items=S.items.filter(i=>i.id!=t.dataset.i);renderBuilder()}
+ if(a==='ent'&&S.ent!==t.dataset.e&&!S.qn){dirty=true;const before=S.items.length;S.ent=t.dataset.e;S.items=S.items.filter(i=>CATS[i.cat].e===S.ent||CATS[i.cat].e==='*');const gone=before-S.items.length;
+  renderBuilder(gone?`${gone} line${gone>1?'s':''} removed: those categories are quoted by the other entity on a separate quote.`:'')}
+ if(a==='tpl'){tpl();return}
+ renderPaper();renderBar();});
+document.getElementById('flt').addEventListener('change',drawList);
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+(async()=>{renderBuilder();renderPaper();renderBar();
+ try{ME=await api('GET','me')}catch(e){return toast(e.message,1)}
+ const m=location.hash.match(/^#(.+)-(\d+)$/);
+ if(m){try{return load(await api('GET',`quotes/${m[1]}/${m[2]}`))}catch(e){toast(e.message,1)}}
+ load(null)})();
+}
+</script>
+</body>
+</html>

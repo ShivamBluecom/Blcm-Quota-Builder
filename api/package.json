@@ -1,0 +1,16 @@
+{
+  "name": "quote-builder-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "db:init": "node scripts/init-db.js",
+    "test": "node test/core.test.js",
+    "start": "swa start ../frontend --api-location ."
+  },
+  "dependencies": {
+    "@azure/functions": "^4.6.0",
+    "mssql": "^11.0.1"
+  }
+}

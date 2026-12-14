@@ -1,0 +1,9 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "SQL_CONNECTION_STRING": "Server=tcp:<your-server>.database.windows.net,1433;Database=<your-db>;User ID=<sql-admin-user>;Password=<password>;Encrypt=true;TrustServerCertificate=false;Connection Timeout=60;",
+    "SQL_CONNECTION_STRING_TEST": "Server=tcp:<your-server>.database.windows.net,1433;Database=<your-test-db>;User ID=<sql-admin-user>;Password=<password>;Encrypt=true;TrustServerCertificate=false;Connection Timeout=60;",
+    "APPROVER_EMAILS": "you@yourcompany.com"
+  }
+}
