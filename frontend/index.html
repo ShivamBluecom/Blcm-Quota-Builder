@@ -64,6 +64,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media print{@page{size:A4;margin:12mm}body{background:#fff}.top,#builder,#banner,#drawer,#toast{display:none!important}
  .wrap{display:block;padding:0;max-width:none}.paperwrap{position:static;max-height:none;overflow:visible}.paper{box-shadow:none;padding:0;min-height:0}
  .wm{position:fixed}.paper .scroll{overflow:visible}.ot,.lt{min-width:0}.paper tr{break-inside:avoid}.paper h3{break-after:avoid}}
+/* PDF download: the copy of the quote handed to html2pdf, laid out like the print version */
+.paper.pdf{box-shadow:none;padding:0;min-height:0;font-size:12.5px}.paper.pdf .scroll{overflow:visible}.paper.pdf .ot,.paper.pdf .lt{min-width:0}.paper.pdf .hide-s{display:revert}
 </style>
 <div id="banner"></div>
 <div id="drawer" hidden><div class="pane"><h2 style="display:flex;justify-content:space-between;gap:8px;align-items:center">Quotes <span><button class="btn" data-act="export" id="b-export">Export register</button> <button class="btn" data-act="close">Close</button></span></h2>
@@ -364,6 +366,19 @@ async function exportReg(){const rows=await api('GET','export');const stamp=new 
  dlBlob(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'}),`Quote register ${stamp}.json`);
  const cols=['number','rev','status','entity','customer','value','ownerName','owner','createdAt','submittedAt','decidedBy','decidedAt','note'];
  dlBlob(new Blob(['\ufeff'+[cols.join(','),...rows.map(r=>cols.map(c=>csvCell(r[c])).join(','))].join('\r\n')],{type:'text/csv'}),`Quote register ${stamp}.csv`)}
+// Download PDF: builds an A4 PDF file of the quote in the browser and downloads it (no print dialog).
+// html2pdf.js is loaded only when first needed.
+const PDF_LIB='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+function loadPdfLib(){if(window.html2pdf)return Promise.resolve();
+ return loadPdfLib.p||(loadPdfLib.p=new Promise((ok,no)=>{const s=document.createElement('script');s.src=PDF_LIB;s.onload=ok;
+  s.onerror=()=>{loadPdfLib.p=null;no(new Error('Could not load the PDF tool. Check your connection and try again.'))};document.head.appendChild(s)}))}
+async function downloadPdf(){toast('Preparing PDF…');await loadPdfLib();await document.fonts?.ready;
+ const name=`${Q.number} R${Q.rev} ${S.cust.name||''}`.trim().replace(/[\/\\:*?"<>|]+/g,'-');
+ const copy=$('#paper').cloneNode(true);copy.removeAttribute('id');copy.classList.add('pdf');
+ await html2pdf().set({margin:12,filename:`${name}.pdf`,image:{type:'jpeg',quality:0.98},
+  html2canvas:{scale:2,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+  pagebreak:{mode:['css','legacy'],avoid:['tr','h3','.sum']}}).from(copy).save();
+ toast(`Downloaded ${name}.pdf`)}
 async function act(a,t){
  if(a==='list')return openList();
  if(a==='close')return void($('#drawer').hidden=true);
@@ -374,7 +389,7 @@ async function act(a,t){
  if(a==='approve'){if(!confirm(`Approve ${Q.number} R${Q.rev}? It becomes locked and downloadable.`))return;load(await api('POST',`quotes/${Q.key}/${Q.rev}/approve`,{note:$('#note')?.value||''}));return toast('Approved')}
  if(a==='reject'){const note=$('#note')?.value||'';if(!note.trim()){$('#note')?.focus();return toast('Add a note saying what to fix',1)}load(await api('POST',`quotes/${Q.key}/${Q.rev}/reject`,{note}));return toast('Rejected and sent back')}
  if(a==='revise'){load(await api('POST',`quotes/${Q.key}/${Q.rev}/revise`));return toast(`Revision R${Q.rev} created as a draft`)}
- if(a==='pdf'){const t0=document.title;document.title=`${Q.number} R${Q.rev} ${S.cust.name}`.replace(/[\/\\:*?"<>|]+/g,'-');window.print();document.title=t0;return}
+ if(a==='pdf')return downloadPdf();
  if(a==='export')return exportReg();
 }
 const B=$('#builder');
