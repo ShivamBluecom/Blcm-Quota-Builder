@@ -35,23 +35,32 @@ async function connect(conn, attempts = 3) {
 
 // Static Web Apps puts the signed-in user in this header. Requests without it never
 // reach the API because staticwebapp.config.json requires sign-in for /api/*.
-function principal(req) {
+function identity(req) {
   const raw = req.headers.get('x-ms-client-principal');
   if (!raw) throw new core.HttpError(401, 'Not signed in');
   const p = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
   const email = String(p.userDetails || '').toLowerCase();
   if (!email) throw new core.HttpError(401, 'Not signed in');
-  const approvers = String(process.env.APPROVER_EMAILS || '').toLowerCase().split(/[,;\s]+/).filter(Boolean);
   const name = (p.claims || []).find(c => c.typ === 'name')?.val || email;
-  return { email, name, approver: approvers.includes(email) || (p.userRoles || []).includes('approver') };
+  return { email, name, roles: p.userRoles || [] };
+}
+
+// Fallback approvers from the APPROVER_EMAILS setting. Approvers added in the app are in dbo.Approver.
+const envApprovers = () => String(process.env.APPROVER_EMAILS || '').toLowerCase().split(/[,;\s]+/).filter(Boolean);
+
+async function principal({ email, name, roles }, pool) {
+  const approver = envApprovers().includes(email) || roles.includes('approver') || await core.isApprover(pool, email);
+  return { email, name, approver };
 }
 
 function handler(fn) {
   return async (req, ctx) => {
     try {
-      const me = principal(req);
+      const id = identity(req); // rejects unsigned requests before touching the database
+      const pool = await db();
+      const me = await principal(id, pool);
       const body = ['POST', 'PUT'].includes(req.method) ? await req.json().catch(() => ({})) : null;
-      const out = await fn({ me, req, body, p: req.params, db: await db() });
+      const out = await fn({ me, req, body, p: req.params, db: pool });
       return { status: 200, jsonBody: out };
     } catch (e) {
       if (e instanceof core.HttpError) return { status: e.status, jsonBody: { error: e.message } };
@@ -89,3 +98,14 @@ app.http('quoteAction', {
 });
 
 app.http('export', { route: 'export', methods: ['GET'], handler: handler(({ me, db }) => core.exportAll(db, me)) });
+
+// GET lists approvers, POST { email } adds one, DELETE ?email= removes one. Approvers only.
+app.http('approvers', {
+  route: 'approvers', methods: ['GET', 'POST', 'DELETE'],
+  handler: handler(({ me, req, body, db }) => {
+    const env = envApprovers();
+    if (req.method === 'POST') return core.addApprover(db, me, env, body?.email);
+    if (req.method === 'DELETE') return core.removeApprover(db, me, env, req.query.get('email'));
+    return core.listApprovers(db, me, env);
+  })
+});

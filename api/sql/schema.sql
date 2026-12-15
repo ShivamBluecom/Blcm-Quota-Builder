@@ -35,5 +35,15 @@ CREATE TABLE dbo.Quote (
   CONSTRAINT CK_Quote_Doc_Json CHECK (ISJSON(Doc) = 1)
 );
 
+-- Approvers added from within the app. Everyone in the APPROVER_EMAILS setting is also an
+-- approver (the fallback); those are not stored here. The API also creates this table on
+-- first use if it is missing (same statement as in src/core.js).
+IF OBJECT_ID('dbo.Approver', 'U') IS NULL
+CREATE TABLE dbo.Approver (
+  Email   nvarchar(320) NOT NULL CONSTRAINT PK_Approver PRIMARY KEY,  -- lowercase
+  AddedBy nvarchar(320) NOT NULL,
+  AddedAt datetime2(3)  NOT NULL CONSTRAINT DF_Approver_AddedAt DEFAULT SYSUTCDATETIME()
+);
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Quote_OwnerEmail' AND object_id = OBJECT_ID('dbo.Quote'))
 CREATE INDEX IX_Quote_OwnerEmail ON dbo.Quote (OwnerEmail);

@@ -38,7 +38,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <header class="top">
   <div><h1>Quote builder</h1><p>One format for every BOM. Terms are locked; changes go through approval.</p></div>
   <div class="bar"><span id="who"></span><span id="wf"></span><span id="status"></span>
-   <button class="btn" data-act="list">Quotes</button><button class="btn" data-act="new">New quote</button>
+   <button class="btn" data-act="list">Quotes</button><button class="btn" data-act="approvers" id="b-approvers" hidden>Approvers</button><button class="btn" data-act="new">New quote</button>
    <button class="btn" data-act="save" id="b-save">Save draft</button><button class="btn pri" data-act="submit" id="b-submit">Submit for approval</button>
    <button class="btn pri" data-act="approve" id="b-approve">Approve</button><button class="btn" data-act="reject" id="b-reject">Reject</button>
    <button class="btn" data-act="revise" id="b-revise">New revision</button><button class="btn pri" data-act="pdf" id="b-pdf">Download PDF</button></div>
@@ -54,21 +54,27 @@ button,input,select,textarea{font:inherit;color:inherit}
 #banner .msg.bad{border-color:#b91c1c;background:color-mix(in srgb,#b91c1c 8%,var(--card))}
 #banner ul{margin:6px 0 0;padding-left:18px}
 #banner textarea{margin-top:8px}
-#drawer{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;justify-content:flex-end}
-#drawer[hidden]{display:none}
-#drawer .pane{background:var(--card);width:min(760px,100%);height:100%;overflow:auto;padding:20px}
-#drawer table{width:100%;border-collapse:collapse;font-size:14px}#drawer th,#drawer td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
-#drawer tbody tr{cursor:pointer}#drawer tbody tr:hover{background:var(--bg)}#drawer .n{text-align:right;white-space:nowrap}
+.drawer{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;justify-content:flex-end}
+.drawer[hidden]{display:none}
+.drawer .pane{background:var(--card);width:min(760px,100%);height:100%;overflow:auto;padding:20px}
+.drawer table{width:100%;border-collapse:collapse;font-size:14px}.drawer th,.drawer td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+#drawer tbody tr{cursor:pointer}#drawer tbody tr:hover{background:var(--bg)}.drawer .n{text-align:right;white-space:nowrap}
+.apadd{display:flex;gap:8px;margin:14px 0 6px}.apadd input{flex:1}.drawer td .btn{min-height:32px;padding:0 12px}
+.drawer td small{color:var(--mut)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:8px;z-index:30;font-size:14px}
 #toast.bad{background:#b91c1c}
-@media print{@page{size:A4;margin:12mm}body{background:#fff}.top,#builder,#banner,#drawer,#toast{display:none!important}
+@media print{@page{size:A4;margin:12mm}body{background:#fff}.top,#builder,#banner,.drawer,#toast{display:none!important}
  .wrap{display:block;padding:0;max-width:none}.paperwrap{position:static;max-height:none;overflow:visible}.paper{box-shadow:none;padding:0;min-height:0}
  .wm{position:fixed}.paper .scroll{overflow:visible}.ot,.lt{min-width:0}.paper tr{break-inside:avoid}.paper h3{break-after:avoid}}
 /* PDF download: the copy of the quote handed to html2pdf, laid out like the print version */
 .paper.pdf{box-shadow:none;padding:0;min-height:0;font-size:12.5px}.paper.pdf .scroll{overflow:visible}.paper.pdf .ot,.paper.pdf .lt{min-width:0}.paper.pdf .hide-s{display:revert}
 </style>
 <div id="banner"></div>
-<div id="drawer" hidden><div class="pane"><h2 style="display:flex;justify-content:space-between;gap:8px;align-items:center">Quotes <span><button class="btn" data-act="export" id="b-export">Export register</button> <button class="btn" data-act="close">Close</button></span></h2>
+<div id="apdrawer" class="drawer" hidden><div class="pane"><h2 style="display:flex;justify-content:space-between;gap:8px;align-items:center">Approvers <button class="btn" data-act="close">Close</button></h2>
+ <p class="note">Approvers see every quote, approve or reject them, export the register, and add or remove approvers. People listed in the <b>APPROVER_EMAILS</b> setting are always approvers and can only be removed in the Azure portal. There must always be at least one approver.</p>
+ <div class="apadd"><input type="email" id="apEmail" placeholder="name@bluecomgroup.in" aria-label="Email of the new approver" autocomplete="off"><button class="btn pri" data-act="apadd">Add approver</button></div>
+ <div id="aplist">Loading…</div></div></div>
+<div id="drawer" class="drawer" hidden><div class="pane"><h2 style="display:flex;justify-content:space-between;gap:8px;align-items:center">Quotes <span><button class="btn" data-act="export" id="b-export">Export register</button> <button class="btn" data-act="close">Close</button></span></h2>
  <label style="max-width:220px;margin:12px 0">Show<select id="flt"><option value="">All</option><option>DRAFT</option><option>SUBMITTED</option><option>APPROVED</option><option>REJECTED</option></select></label>
  <div id="qlist">Loading…</div></div></div>
 <div id="toast" hidden role="status"></div>
@@ -349,7 +355,7 @@ function renderBar(){const st=Q?Q.status:'NEW',show=(id,on)=>{$('#'+id).hidden=!
  $('#who').textContent=ME?`${ME.name}${ME.approver?' · approver':''}`:'';
  $('#wf').innerHTML=`<span class="chip ${st}">${Q?esc(Q.number)+' R'+Q.rev+' · '+st.toLowerCase():'New quote, not saved'}</span>`;
  show('b-save',canEdit());show('b-submit',canEdit());show('b-approve',!!ME&&ME.approver&&st==='SUBMITTED');show('b-reject',!!ME&&ME.approver&&st==='SUBMITTED');
- show('b-revise',st==='APPROVED'&&(Q.owner===ME?.email||ME?.approver));show('b-pdf',st==='APPROVED');show('b-export',!!ME&&ME.approver);
+ show('b-revise',st==='APPROVED'&&(Q.owner===ME?.email||ME?.approver));show('b-pdf',st==='APPROVED');show('b-export',!!ME&&ME.approver);show('b-approvers',!!ME&&ME.approver);
  $('#b-save').textContent=dirty||!Q?'Save draft':'Saved'}
 function renderBanner(iss){const b=$('#banner');if(!b)return;let h='';
  if(Q&&Q.status==='REJECTED')h+=`<div class="msg bad"><b>Rejected by ${esc(Q.decidedBy)}:</b> ${esc(Q.note)}<br>Fix it and submit again.</div>`;
@@ -357,6 +363,19 @@ function renderBanner(iss){const b=$('#banner');if(!b)return;let h='';
  if(iss.length&&(!Q||Q.status!=='APPROVED'))h+=`<div class="msg"><b>Checks for the approver</b><ul>${iss.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`;
  const keep=$('#note')?.value;b.innerHTML=h;if(keep&&$('#note'))$('#note').value=keep}
 async function saveQ(){const body={state:{...S},summary:payload()};const v=Q?await api('PUT',`quotes/${Q.key}/${Q.rev}`,body):await api('POST','quotes',body);load(v);return v}
+// ---------- approvers (approvers only; the API enforces it) ----------
+async function openApprovers(){$('#apdrawer').hidden=false;$('#aplist').textContent='Loading…';try{drawApprovers(await api('GET','approvers'))}catch(e){$('#aplist').textContent=e.message}}
+function drawApprovers(list){const last=list.length<=1;
+ $('#aplist').innerHTML=`<table><thead><tr><th>Email</th><th>Added</th><th></th></tr></thead><tbody>${list.map(a=>`<tr><td>${esc(a.email)}${a.email===ME.email?' <small>(you)</small>':''}</td>
+  <td>${a.source==='settings'?'<small>APPROVER_EMAILS setting</small>':`<small>by ${esc(a.addedBy)}, ${fmtD(new Date(a.addedAt))}</small>`}</td>
+  <td class="n">${a.source==='settings'?'<small>Azure portal only</small>':`<button class="btn" data-act="aprm" data-email="${esc(a.email)}"${last?' disabled title="There must always be at least one approver"':''}>Remove</button>`}</td></tr>`).join('')}</tbody></table>`}
+async function addApprover(){const el=$('#apEmail'),email=el.value.trim();if(!email){el.focus();return toast('Enter the email of the new approver',1)}
+ drawApprovers(await api('POST','approvers',{email}));el.value='';toast(`${email.toLowerCase()} is now an approver`)}
+async function removeApprover(email){const self=email===ME.email;
+ if(!confirm(self?'Remove yourself as an approver? You will no longer be able to approve quotes or manage approvers.':`Remove ${email} as an approver?`))return;
+ const list=await api('DELETE','approvers?email='+encodeURIComponent(email));toast(`${email} is no longer an approver`);
+ if(self)return void setTimeout(()=>location.reload(),1200);  // your rights changed: start fresh
+ drawApprovers(list)}
 async function openList(){$('#drawer').hidden=false;$('#qlist').textContent='Loading…';try{listCache=await api('GET','quotes');drawList()}catch(e){$('#qlist').textContent=e.message}}
 let listCache=[];
 function drawList(){const f=$('#flt').value,rows=listCache.filter(q=>!f||q.status===f).sort((a,b)=>(b.status==='SUBMITTED')-(a.status==='SUBMITTED'));
@@ -381,7 +400,10 @@ async function downloadPdf(){toast('Preparing PDF…');await loadPdfLib();await 
  toast(`Downloaded ${name}.pdf`)}
 async function act(a,t){
  if(a==='list')return openList();
- if(a==='close')return void($('#drawer').hidden=true);
+ if(a==='close')return void document.querySelectorAll('.drawer').forEach(d=>d.hidden=true);
+ if(a==='approvers')return openApprovers();
+ if(a==='apadd')return addApprover();
+ if(a==='aprm')return removeApprover(t.dataset.email);
  if(a==='open'){if(dirty&&!confirm('Discard unsaved changes?'))return;$('#drawer').hidden=true;return load(await api('GET',`quotes/${t.dataset.k}/${t.dataset.r}`))}
  if(a==='new'){if(dirty&&!confirm('Discard unsaved changes?'))return;return load(null)}
  if(a==='save'){const v=await saveQ();return toast(`Saved ${v.number} R${v.rev}`)}
@@ -402,7 +424,7 @@ function onEdit(e){const t=e.target;if(!canEdit())return;dirty=true;renderBar();
  if(k==='dev.on'||k==='rev')renderBuilder();renderPaper();}
 B.addEventListener('input',onEdit);B.addEventListener('change',e=>{if(e.target.tagName==='SELECT'||e.target.type==='checkbox')onEdit(e)});
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;
- if(['list','close','open','new','save','submit','approve','reject','revise','pdf','export'].includes(a)){t.disabled=true;try{await act(a,t)}catch(x){toast(x.message||'Something went wrong',1)}finally{t.disabled=false}return}
+ if(['list','close','open','new','save','submit','approve','reject','revise','pdf','export','approvers','apadd','aprm'].includes(a)){t.disabled=true;try{await act(a,t)}catch(x){toast(x.message||'Something went wrong',1)}finally{t.disabled=false}return}
  if(a==='add'){dirty=true;const f0={};CATS[t.dataset.c].f.forEach(([k,,,o])=>{if(Array.isArray(o))f0[k]=o[0]});if(CATS[t.dataset.c].b==='lic')f0.term='12';S.items.push(L(t.dataset.c,f0,1,0,0,CATS[t.dataset.c].b==='pick'?'once':CATS[t.dataset.c].b));renderBuilder()}
  if(a==='del'){dirty=true;S.items=S.items.filter(i=>i.id!=t.dataset.i);renderBuilder()}
  if(a==='ent'&&S.ent!==t.dataset.e&&!S.qn){dirty=true;const before=S.items.length;S.ent=t.dataset.e;S.items=S.items.filter(i=>CATS[i.cat].e===S.ent||CATS[i.cat].e==='*');const gone=before-S.items.length;
@@ -410,6 +432,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
  if(a==='tpl'){tpl();return}
  renderPaper();renderBar();});
 document.getElementById('flt').addEventListener('change',drawList);
+document.getElementById('apEmail').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addApprover().catch(x=>toast(x.message,1))}});
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 (async()=>{renderBuilder();renderPaper();renderBar();
  try{ME=await api('GET','me')}catch(e){return toast(e.message,1)}

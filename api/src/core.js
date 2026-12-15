@@ -209,4 +209,92 @@ async function exportAll(db, me) {
   return r.recordset.map(row => view(row, true));
 }
 
-module.exports = { HttpError, finYear, list, create, get, update, submit, decide, revise, exportAll };
+// ---------- approvers ----------
+// Approvers = the emails in the APPROVER_EMAILS setting (passed in as `envEmails`, the fallback,
+// only changeable in the Azure portal) + the emails in dbo.Approver (managed in the app).
+// There must always be at least one approver.
+
+const APPROVER_DDL = `IF OBJECT_ID('dbo.Approver', 'U') IS NULL
+CREATE TABLE dbo.Approver (
+  Email   nvarchar(320) NOT NULL CONSTRAINT PK_Approver PRIMARY KEY,
+  AddedBy nvarchar(320) NOT NULL,
+  AddedAt datetime2(3)  NOT NULL CONSTRAINT DF_Approver_AddedAt DEFAULT SYSUTCDATETIME()
+);`;
+const INVALID_OBJECT = 208;
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+const normEmail = e => String(e || '').trim().toLowerCase();
+const envList = envEmails => [...new Set((envEmails || []).map(normEmail).filter(Boolean))];
+
+// Runs fn; if dbo.Approver doesn't exist yet (database set up before this feature), creates it and retries once.
+async function withApproverTable(db, fn) {
+  try { return await fn(); }
+  catch (e) { if (e.number !== INVALID_OBJECT) throw e; await db.request().batch(APPROVER_DDL); return fn(); }
+}
+
+// Is this email an approver added in the app? (The settings list is checked by the caller.)
+async function isApprover(db, email) {
+  try {
+    const r = await run(db, 'SELECT 1 AS x FROM dbo.Approver WHERE Email = @e', { e: [sql.NVarChar(320), normEmail(email)] });
+    return r.recordset.length > 0;
+  } catch (e) { if (e.number === INVALID_OBJECT) return false; throw e; }
+}
+
+async function listApprovers(db, me, envEmails) {
+  mustApprover(me);
+  const env = envList(envEmails);
+  const r = await withApproverTable(db, () => run(db, 'SELECT Email, AddedBy, AddedAt FROM dbo.Approver ORDER BY Email'));
+  const out = env.map(email => ({ email, source: 'settings' }));
+  for (const row of r.recordset) {
+    const email = normEmail(row.Email);
+    if (!env.includes(email)) out.push({ email, source: 'app', addedBy: row.AddedBy, addedAt: iso(row.AddedAt) });
+  }
+  return out;
+}
+
+async function addApprover(db, me, envEmails, email) {
+  mustApprover(me);
+  const e = normEmail(email);
+  if (e.length > 320 || !EMAIL_RE.test(e)) throw new HttpError(400, 'Enter a valid email address');
+  if (envList(envEmails).includes(e)) throw new HttpError(409, `${e} is already an approver (set in APPROVER_EMAILS)`);
+  try {
+    await withApproverTable(db, () => run(db, 'INSERT dbo.Approver (Email, AddedBy) VALUES (@e, @by)',
+      { e: [sql.NVarChar(320), e], by: [sql.NVarChar(320), me.email] }));
+  } catch (x) {
+    if (DUPLICATE_KEY.includes(x.number)) throw new HttpError(409, `${e} is already an approver`);
+    throw x;
+  }
+  return listApprovers(db, me, envEmails);
+}
+
+async function removeApprover(db, me, envEmails, email) {
+  mustApprover(me);
+  const e = normEmail(email), env = envList(envEmails);
+  if (env.includes(e)) throw new HttpError(409, `${e} is set in APPROVER_EMAILS in the Azure portal and can only be removed there`);
+  for (let attempt = 1; ; attempt++) {
+    try { await removeOnce(db, env, e); break; }
+    catch (x) { if (attempt >= 4 || x.number !== 1205) throw x; }  // deadlock victim: harmless, try again
+  }
+  return listApprovers(db, me, envEmails);
+}
+
+async function removeOnce(db, env, e) {
+  await withApproverTable(db, async () => {
+    // UPDLOCK + HOLDLOCK lock every approver row until commit, so two approvers removing
+    // each other at the same moment can't leave nobody: the second one waits, then sees the first removal.
+    const tx = new sql.Transaction(db);
+    await tx.begin();
+    try {
+      const r = await run(tx, 'SELECT Email FROM dbo.Approver WITH (UPDLOCK, HOLDLOCK)');
+      const stored = r.recordset.map(x => normEmail(x.Email));
+      if (!stored.includes(e)) throw new HttpError(404, `${e} is not an approver`);
+      if (new Set([...env, ...stored]).size <= 1) throw new HttpError(409, 'There must always be at least one approver. Add another approver first.');
+      await run(tx, 'DELETE dbo.Approver WHERE Email = @e', { e: [sql.NVarChar(320), e] });
+      await tx.commit();
+    } catch (x) {
+      await tx.rollback().catch(() => {});
+      throw x;
+    }
+  });
+}
+
+module.exports = { HttpError, finYear, list, create, get, update, submit, decide, revise, exportAll, isApprover, listApprovers, addApprover, removeApprover };

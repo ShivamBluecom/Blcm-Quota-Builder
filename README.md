@@ -12,14 +12,14 @@ A standardised quote builder for the Bangalore pilot. Reps sign in with their Mi
 | `frontend/staticwebapp.config.json` | Sign-in rules: Entra ID only, everything behind sign-in |
 | `api/src/index.js` | HTTP routes, sign-in check, SQL connection pool |
 | `api/src/core.js` | Quote register logic: numbering, submit, approve, reject, revise, export |
-| `api/sql/schema.sql` | Tables `dbo.Quote` and `dbo.QuoteCounter` (safe to re-run) |
+| `api/sql/schema.sql` | Tables `dbo.Quote`, `dbo.QuoteCounter` and `dbo.Approver` (safe to re-run) |
 | `api/scripts/init-db.js` | `npm run db:init` — applies `schema.sql` |
 | `api/test/core.test.js` | `npm test` — register tests against a **test** database |
 
 ## How it works
 
 - **Sign-in:** Microsoft Entra ID, limited to your tenant. You choose who gets in by assigning users in Entra.
-- **Roles:** everyone who signs in can create and submit quotes and sees only their own. The emails in `APPROVER_EMAILS` see every quote and are the only users who can approve, reject or export. The API enforces this on the server.
+- **Roles:** everyone who signs in can create and submit quotes and sees only their own. Approvers see every quote and are the only users who can approve, reject, export and manage approvers. Approvers are the emails in the `APPROVER_EMAILS` setting (the fallback, changed only in the Azure portal) plus anyone added in the app under **Approvers** (stored in `dbo.Approver`). There is always at least one approver. The API enforces all of this on the server.
 - **Quote numbers** are issued by the server per entity and financial year, e.g. `BCT/Q/26-27/0001` and `3SD/Q/26-27/0001`, inside a locked SQL transaction so two reps never get the same number.
 - **Workflow:** draft → submitted (locked) → approved (locked, downloadable) or rejected (editable, with a note). Changes after approval go in a new revision (R1, R2 …), which needs approval again.
 - **Storage:** one row per quote revision in `dbo.Quote`. Searchable fields (number, status, customer, value, owner, dates) are columns; the full quote is JSON in the `Doc` column.
@@ -116,7 +116,7 @@ All in `frontend/index.html`, near the top of the script:
 
 - **Approving:** open **Quotes**; submitted quotes are listed first. Check the "Checks for the approver" box, then approve, or reject with a note.
 - **Register export:** Quotes → **Export register** (approver only) downloads every quote and revision as CSV and JSON.
-- **Backup approver:** add their email to `APPROVER_EMAILS` in the Static Web App's environment variables. No redeploy needed.
+- **Adding or removing approvers:** any approver opens **Approvers** in the app and adds or removes an email. The last approver can't be removed. Emails in `APPROVER_EMAILS` (Static Web App → Environment variables) are always approvers and can only be removed there; keep at least one email in that setting as a safe fallback. No redeploy needed either way.
 - **Backups:** Azure SQL keeps automatic point-in-time backups (7 days by default).
 
 ## Costs (check current pricing for your region)

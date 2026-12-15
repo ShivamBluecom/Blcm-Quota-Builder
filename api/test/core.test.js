@@ -68,7 +68,32 @@ const rejects = async (p, status) => { try { await p; assert.fail('expected ' + 
   await rejects(core.exportAll(db, rep), 403);
   assert.strictEqual((await core.exportAll(db, boss)).length, 10);
 
-  await db.request().batch('DELETE dbo.Quote; DELETE dbo.QuoteCounter;');
+  // approvers: settings list (fallback) + managed in the app; only approvers manage; never zero
+  await db.request().batch("IF OBJECT_ID('dbo.Approver', 'U') IS NOT NULL DROP TABLE dbo.Approver;");
+  const env = ['Boss@co.in'];
+  assert.strictEqual(await core.isApprover(db, 'x@co.in'), false, 'missing table reads as no app approvers');
+  await rejects(core.listApprovers(db, rep, env), 403);
+  await rejects(core.addApprover(db, rep, env, 'x@co.in'), 403);
+  let ap = await core.addApprover(db, boss, env, '  New@Co.in ');   // also creates the table
+  assert.deepStrictEqual(ap.map(x => [x.email, x.source]), [['boss@co.in', 'settings'], ['new@co.in', 'app']]);
+  assert.strictEqual(ap[1].addedBy, 'boss@co.in');
+  assert.strictEqual(await core.isApprover(db, 'NEW@co.in'), true);
+  await rejects(core.addApprover(db, boss, env, 'new@co.in'), 409);
+  await rejects(core.addApprover(db, boss, env, 'boss@co.in'), 409);
+  await rejects(core.addApprover(db, boss, env, 'not-an-email'), 400);
+  await rejects(core.removeApprover(db, boss, env, 'boss@co.in'), 409);  // settings: portal only
+  await rejects(core.removeApprover(db, boss, env, 'nobody@co.in'), 404);
+  ap = await core.removeApprover(db, boss, env, 'new@co.in');
+  assert.deepStrictEqual(ap.map(x => x.email), ['boss@co.in']);
+  assert.strictEqual(await core.isApprover(db, 'new@co.in'), false);
+  // with no settings list, the last app approver can't be removed, even by two approvers at once
+  await core.addApprover(db, boss, [], 'a@co.in'); await core.addApprover(db, boss, [], 'b@co.in');
+  const both = await Promise.allSettled([core.removeApprover(db, boss, [], 'a@co.in'), core.removeApprover(db, boss, [], 'b@co.in')]);
+  assert.strictEqual(both.filter(x => x.status === 'fulfilled').length, 1, 'exactly one removal wins');
+  assert.strictEqual(both.find(x => x.status === 'rejected').reason.status, 409);
+  assert.strictEqual((await core.listApprovers(db, boss, [])).length, 1);
+
+  await db.request().batch('DELETE dbo.Quote; DELETE dbo.QuoteCounter; DELETE dbo.Approver;');
   await db.close();
   console.log('All register tests passed');
 })().catch(e => { console.error(e); process.exit(1); });
