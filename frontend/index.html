@@ -311,9 +311,9 @@ function renderPaper(){
  ${secs.length>1?`<div class="sum"><b>Quote value summary (excl. GST)</b>${secs.map(([l,v])=>`<div><span>${l}</span><span>${inr(v)}</span></div>`).join('')}<div class="gt"><span>Total value of this quote</span><span>${inr(secs.reduce((a,[,v])=>a+v,0))}</span></div>${k.recNoTerm?`<div class="sub">Excludes ${k.recNoTerm} recurring line${k.recNoTerm>1?'s':''} with no term.</div>`:''}</div>`:''}
  ${!S.items.length?'<div class="empty">No line items yet.</div>':''}
  ${annex?`<h3>${nx()}. Technical details</h3>${annex}`:''}
- <h3>Terms and conditions</h3><ol>${clauses.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>
+ <div class="tcs"><h3>Terms and conditions</h3><ol>${clauses.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>
  ${S.dev.on?`<div class="devbox"><b>Addendum: non-standard terms</b><br>${esc(S.dev.text)||'<i>Not filled in</i>'}<div class="sub">${Q&&Q.status==='APPROVED'?'Approved by '+esc(Q.decidedBy):'Subject to approval'}. Where this addendum conflicts with the clauses above, the addendum applies.</div></div>`:''}
- <div class="ft"><span>${E.name}${S.ent==='SDC'?' (3S Datacloud)':''} · ${esc(E.legal)}</span><span>${TC_VER} · ${Q&&Q.status==='APPROVED'?'approved by '+esc(Q.decidedBy)+' on '+fmtD(new Date(Q.decidedAt)):'not approved'}</span></div>`;
+ <div class="ft"><span>${E.name}${S.ent==='SDC'?' (3S Datacloud)':''} · ${esc(E.legal)}</span><span>${TC_VER} · ${Q&&Q.status==='APPROVED'?'approved by '+esc(Q.decidedBy)+' on '+fmtD(new Date(Q.decidedAt)):'not approved'}</span></div></div>`;
  $('#status').innerHTML=iss.length?`<span class="pill bad">${iss.length} check${iss.length>1?'s':''} flagged</span>`:'<span class="pill ok">All checks pass</span>';
  renderBanner(iss);
 }
@@ -395,9 +395,17 @@ async function downloadPdf(){toast('Preparing PDF…');await loadPdfLib();await 
  const name=`${Q.number} R${Q.rev} ${S.cust.name||''}`.trim().replace(/[\/\\:*?"<>|]+/g,'-');
  const copy=$('#paper').cloneNode(true);copy.removeAttribute('id');copy.classList.add('pdf');
  try{
-  await html2pdf().set({margin:12,filename:`${name}.pdf`,image:{type:'jpeg',quality:0.98},
-   html2canvas:{scale:2,backgroundColor:'#ffffff',onclone:plainColors},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-   pagebreak:{mode:['css','legacy'],avoid:['tr','h3','.sum']}}).from(copy).save();
+  // windowWidth: html2pdf centres its copy on screen; html2canvas redraws it in a frame without the page's
+  // scrollbar, which shifted it right and cut off the right edge. Same width = same position.
+  // Terms and conditions (with addendum and footer) always start on a new page, after the charges.
+  const w=html2pdf().set({margin:[12,12,14,12],filename:`${name}.pdf`,image:{type:'jpeg',quality:0.98},
+   html2canvas:{scale:2,backgroundColor:'#ffffff',onclone:plainColors,windowWidth:document.documentElement.clientWidth,scrollX:0,scrollY:0},
+   jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+   pagebreak:{mode:['css','legacy'],before:['.tcs'],avoid:['tr','h3','li','.tot','.sum','.kv','.lh','.devbox','.ft','.anx>b']}}).from(copy).toPdf();
+  const ref=`${qno()}`;  // page footer on every page: quote number and page x of y
+  await w.get('pdf').then(pdf=>{const n=pdf.internal.getNumberOfPages();for(let i=1;i<=n;i++){pdf.setPage(i);pdf.setFontSize(8);pdf.setTextColor(120,120,120);
+   pdf.text(`${ref}  ·  Page ${i} of ${n}`,210-12,297-6,{align:'right'})}});
+  await w.save();
  }finally{document.querySelectorAll('.html2pdf__overlay').forEach(e=>e.remove())}  // never leave the page covered
  toast(`Downloaded ${name}.pdf`)}
 // html2canvas can't read modern colour functions (color-mix, which browsers report as color(srgb …)).
