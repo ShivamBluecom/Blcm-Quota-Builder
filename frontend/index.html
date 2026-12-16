@@ -394,10 +394,20 @@ function loadPdfLib(){if(window.html2pdf)return Promise.resolve();
 async function downloadPdf(){toast('Preparing PDF…');await loadPdfLib();await document.fonts?.ready;
  const name=`${Q.number} R${Q.rev} ${S.cust.name||''}`.trim().replace(/[\/\\:*?"<>|]+/g,'-');
  const copy=$('#paper').cloneNode(true);copy.removeAttribute('id');copy.classList.add('pdf');
- await html2pdf().set({margin:12,filename:`${name}.pdf`,image:{type:'jpeg',quality:0.98},
-  html2canvas:{scale:2,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-  pagebreak:{mode:['css','legacy'],avoid:['tr','h3','.sum']}}).from(copy).save();
+ try{
+  await html2pdf().set({margin:12,filename:`${name}.pdf`,image:{type:'jpeg',quality:0.98},
+   html2canvas:{scale:2,backgroundColor:'#ffffff',onclone:plainColors},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+   pagebreak:{mode:['css','legacy'],avoid:['tr','h3','.sum']}}).from(copy).save();
+ }finally{document.querySelectorAll('.html2pdf__overlay').forEach(e=>e.remove())}  // never leave the page covered
  toast(`Downloaded ${name}.pdf`)}
+// html2canvas can't read modern colour functions (color-mix, which browsers report as color(srgb …)).
+// In its copy of the page, replace every colour with the same colour as plain rgba() before it draws.
+function plainColors(doc){const win=doc.defaultView,c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d',{willReadFrequently:true});
+ const rgba=v=>{if(!v||/^(rgba?\(|transparent|currentcolor)/i.test(v))return null;
+  g.clearRect(0,0,1,1);g.fillStyle='#000';g.fillStyle=v;g.fillRect(0,0,1,1);const[r,gr,b,a]=g.getImageData(0,0,1,1).data;return `rgba(${r},${gr},${b},${+(a/255).toFixed(3)})`};
+ const P=['color','background-color','border-top-color','border-right-color','border-bottom-color','border-left-color','outline-color','text-decoration-color','column-rule-color'];
+ let els=doc.querySelectorAll('.html2pdf__container, .html2pdf__container *');if(!els.length)els=doc.querySelectorAll('body *');
+ els.forEach(el=>{const cs=win.getComputedStyle(el);for(const p of P){const v=rgba(cs.getPropertyValue(p));if(v)el.style.setProperty(p,v,'important')}})}
 async function act(a,t){
  if(a==='list')return openList();
  if(a==='close')return void document.querySelectorAll('.drawer').forEach(d=>d.hidden=true);
