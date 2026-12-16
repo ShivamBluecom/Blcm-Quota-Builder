@@ -397,7 +397,6 @@ function drawList(){const f=$('#flt').value,rows=listCache.filter(q=>!f||q.statu
  $('#qlist').innerHTML=rows.length?`<table><thead><tr><th>Quote</th><th>Customer</th>${ME.approver?'<th>Owner</th>':''}<th class="n">Value</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(q=>`<tr data-act="open" data-k="${esc(q.key)}" data-r="${q.rev}"><td>${esc(q.number)} R${q.rev}</td><td>${esc(q.customer)||'—'}</td>${ME.approver?`<td>${esc(q.ownerName)}</td>`:''}<td class="n">${inr(q.value)}</td><td><span class="chip ${esc(q.status)}">${esc(q.status.toLowerCase())}</span></td><td>${fmtD(new Date(q.updatedAt))}</td></tr>`).join('')}</tbody></table>`:'<p class="note">No quotes yet.</p>'}
 const csvCell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
 async function exportReg(){const rows=await api('GET','export');const stamp=new Date().toLocaleDateString('en-CA');
- dlBlob(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'}),`Quote register ${stamp}.json`);
  const cols=['number','rev','status','entity','customer','value','ownerName','owner','createdAt','submittedAt','decidedBy','decidedAt','note'];
  dlBlob(new Blob(['\ufeff'+[cols.join(','),...rows.map(r=>cols.map(c=>csvCell(r[c])).join(','))].join('\r\n')],{type:'text/csv'}),`Quote register ${stamp}.csv`)}
 // Download PDF: builds an A4 PDF file of the quote in the browser and downloads it (no print dialog).

@@ -115,7 +115,7 @@ All in `frontend/index.html`, near the top of the script:
 ## Running it
 
 - **Approving:** open **Quotes**; submitted quotes are listed first. Check the "Checks for the approver" box, then approve, or reject with a note.
-- **Register export:** Quotes → **Export register** (approver only) downloads every quote and revision as CSV and JSON.
+- **Register export:** Quotes → **Export register** (approver only) downloads every quote and revision as a CSV file (opens in Excel).
 - **Adding or removing approvers:** any approver opens **Approvers** in the app and adds or removes an email. The last approver can't be removed. Emails in `APPROVER_EMAILS` (Static Web App → Environment variables) are always approvers and can only be removed there; keep at least one email in that setting as a safe fallback. No redeploy needed either way.
 - **Backups:** Azure SQL keeps automatic point-in-time backups (7 days by default).
 
