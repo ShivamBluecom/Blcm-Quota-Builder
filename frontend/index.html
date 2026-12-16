@@ -115,7 +115,9 @@ textarea{min-height:70px;resize:vertical}
 .lh{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:3px solid var(--acc);padding-bottom:12px}
 .lh .nm{font:700 18px Montserrat;color:var(--acc)}.lh .tg{font-size:11px;color:#6b7280}
 .qt{text-align:right}.qt b{font:700 20px Montserrat;display:block;color:#333}
-.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;margin-top:14px;font-size:12px}.parties span{display:block;color:#6b7280;font-size:11px}
+@media(max-width:600px){.parties{grid-template-columns:1fr}}.paper.pdf .parties{grid-template-columns:1fr 1fr}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid #e5e7eb}
 .kv div{font-size:12px}.kv span{display:block;color:#6b7280;font-size:11px}
 .paper table{width:100%;border-collapse:collapse;margin-top:4px}
 .paper th{background:color-mix(in srgb,var(--acc) 10%,#fff);text-align:left;font-weight:600;font-size:11px;padding:6px 8px;color:#333}
@@ -201,10 +203,14 @@ const TC={
 
 let now=new Date();let uid=0;
 const L=(cat,f,qty,price,cost,bill)=>({id:++uid,cat,f,qty,price,cost,gst:18,bill:bill||'once'});
-// Entity details printed on the quote footer: CONFIGURE before go-live
-ENT.BCT.legal='GSTIN to be configured · Hyderabad · Bangalore · Delhi';
-ENT.SDC.legal='GSTIN to be configured · Hyderabad · Bangalore · Delhi';
-const blank=()=>({ent:'BCT',qn:'',rev:0,cust:{name:'',attn:'',gst:'',addr:''},v:15,p:'30 days from invoice',d:'2–4 weeks',pd:'Allowed',dev:{on:false,text:''},items:[]});
+// "From" details (issuing office) are typed per quote. Each entity's last-used values are remembered
+// in this browser only (localStorage), to pre-fill the next new quote. Saved quotes keep their own copy.
+const blankFrom=()=>({addr:'',gst:'',pan:'',contact:''});
+function fromSaved(ent){const f=blankFrom();try{const v=JSON.parse(localStorage.getItem('qb.from.'+ent)||'null');
+ if(v&&typeof v==='object')for(const k of Object.keys(f))if(typeof v[k]==='string')f[k]=v[k]}catch(e){}return f}
+function fromRemember(ent,f){try{localStorage.setItem('qb.from.'+ent,JSON.stringify(f))}catch(e){}}
+const up=s=>String(s||'').trim().toUpperCase();
+const blank=()=>({ent:'BCT',qn:'',rev:0,from:blankFrom(),cust:{name:'',attn:'',gst:'',addr:''},v:15,p:'30 days from invoice',d:'2–4 weeks',pd:'Allowed',dev:{on:false,text:''},items:[]});
 const S=blank();
 let ME=null,Q=null,dirty=false;
 
@@ -217,6 +223,10 @@ const until=()=>{const d=new Date(now);d.setDate(d.getDate()+(parseInt(S.v)||0))
 function issues(){
  const r=[];
  if(!S.cust.name.trim())r.push('Customer name missing');
+ const fr=S.from||{},G=up(fr.gst),P=up(fr.pan);
+ if(!String(fr.addr||'').trim())r.push('From address missing');
+ if(!G)r.push('From GSTIN missing');else if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(G))r.push('From GSTIN doesn\'t look valid');
+ if(P&&!/^[A-Z]{5}\d{4}[A-Z]$/.test(P))r.push('From PAN doesn\'t look valid');else if(P&&G.length===15&&G.slice(2,12)!==P)r.push('From PAN doesn\'t match the GSTIN');
  if(!S.items.length)r.push('No line items');
  S.items.forEach((it,i)=>{const m=mgOf(it);if(!(it.price>0)||!(it.qty>0))r.push(`Line ${i+1}: qty or price missing`);else if(m!==null&&m<MIN_MARGIN)r.push(`Line ${i+1}: margin ${m.toFixed(1)}% below ${MIN_MARGIN}%`)});
  if(!(parseInt(S.v)>0))r.push('Quote validity missing');
@@ -248,6 +258,9 @@ function renderBuilder(msg=''){
  <div class="card"><h2>Issuing entity <small>Decides letterhead, GSTIN and allowed categories</small></h2>
   <div class="ents">${Object.entries(ENT).map(([k,e])=>`<button class="ent" data-act="ent" data-e="${k}" aria-pressed="${S.ent===k}"${S.qn?' disabled':''}><b>${e.short}</b><span>${e.bus}</span></button>`).join('')}</div>
   <p id="msg">${esc(msg)||(S.qn?'Entity is fixed once the quote number is issued.':'')}</p></div>
+ <div class="card"><h2>From <small>Your ${esc(ENT[S.ent].short)} office for this quote</small></h2><div class="g">
+  ${field('Address','from.addr',S.from.addr)}${field('GSTIN','from.gst',S.from.gst)}${field('PAN','from.pan',S.from.pan)}${field('Contact person (optional)','from.contact',S.from.contact)}
+  </div><p class="note">Saved with this quote. Your last-used ${esc(ENT[S.ent].short)} details are filled in for your next new quote on this computer.</p></div>
  <div class="card"><h2>Customer & quote <small>${esc(qno())}</small></h2><div class="g">
   ${field('Customer name','cust.name',S.cust.name)}${field('Attention','cust.attn',S.cust.attn)}${field('Customer GSTIN','cust.gst',S.cust.gst)}${field('Address','cust.addr',S.cust.addr)}
   </div></div>
@@ -281,7 +294,7 @@ function calc(){
  return {once,rec,sub,gst,mon,ann,lic,recTcv,recNoTerm:rec.length-recT.length};
 }
 function renderPaper(){
- const E=ENT[S.ent],k=calc(),iss=issues();let n=0;
+ const E=ENT[S.ent],fr=S.from||blankFrom(),k=calc(),iss=issues();let n=0;
  const groups=list=>Object.keys(CATS).filter(c=>list.some(i=>i.cat===c));
  const parseC=i=>String(i.f.comps||'').split('\n').map(r=>r.split(/\t|\|/).map(s=>s.trim())).filter(r=>r.some(Boolean));
  let ax=0;const annex=k.once.filter(i=>(i.cat==='srv'||i.cat==='net')&&String(i.f.comps||'').trim()).map(i=>{i.ann='Annexure '+(++ax);const rows=parseC(i),sited=rows.some(r=>r[3]);
@@ -299,9 +312,10 @@ function renderPaper(){
  $('#paper').innerHTML=`${Q&&Q.status==='APPROVED'?'':`<div class="wm">${Q&&Q.status==='SUBMITTED'?'PENDING':'DRAFT'}</div>`}
  <div class="lh"><div><div class="nm">${E.name}</div><div class="tg">${esc(E.tag)}</div></div>
   <div class="qt"><b>Quotation</b>${esc(qno())}</div></div>
- <div class="kv"><div><span>To</span><b>${esc(S.cust.name)||'—'}</b><br>${esc(S.cust.attn)}<br>${esc(S.cust.addr)}${S.cust.gst?'<br>GSTIN '+esc(S.cust.gst):''}</div>
-  <div><span>Date</span>${fmtD(now)}<span style="margin-top:6px">Valid until</span>${fmtD(until())}</div>
-  <div><span>Payment</span>${esc(S.p)}<span style="margin-top:6px">Delivery</span>${esc(S.d)} · partial ${S.pd==='Allowed'?'allowed':'not allowed'}</div></div>
+ <div class="parties"><div><span>From</span><b>${E.name}</b>${fr.addr?'<br>'+esc(fr.addr):''}${fr.gst?'<br>GSTIN '+esc(up(fr.gst)):''}${fr.pan?'<br>PAN '+esc(up(fr.pan)):''}${String(fr.contact||'').trim()?'<br>Contact: '+esc(fr.contact):''}</div>
+  <div><span>To</span><b>${esc(S.cust.name)||'—'}</b>${S.cust.attn?'<br>'+esc(S.cust.attn):''}${S.cust.addr?'<br>'+esc(S.cust.addr):''}${S.cust.gst?'<br>GSTIN '+esc(S.cust.gst):''}</div></div>
+ <div class="kv"><div><span>Date</span>${fmtD(now)}</div><div><span>Valid until</span>${fmtD(until())}</div>
+  <div><span>Payment</span>${esc(S.p)}</div><div><span>Delivery</span>${esc(S.d)} · partial ${S.pd==='Allowed'?'allowed':'not allowed'}</div></div>
  ${k.once.length?`<h3>${nx()}. One-time charges</h3><div class="scroll"><table class="ot"><thead><tr><th>#</th><th>OEM</th><th>Part no.</th><th>Description</th><th class="n">Unit price</th><th class="n">Qty</th><th class="n">GST</th><th class="n">Amount</th></tr></thead><tbody>${onceRows}</tbody></table></div>
  <div class="tot"><div><span>Subtotal</span><span>${inr(k.sub)}</span></div><div><span>GST</span><span>${inr(k.gst)}</span></div><div class="gt"><span>Total one-time</span><span>${inr(k.sub+k.gst)}</span></div></div>`:''}
  ${k.rec.length?`<h3>${nx()}. Recurring charges</h3><table><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th><th class="n">Unit rate</th><th class="n hide-s">Term</th><th class="n">Amount</th></tr></thead><tbody>${recRows}</tbody></table>
@@ -313,11 +327,11 @@ function renderPaper(){
  ${annex?`<h3>${nx()}. Technical details</h3>${annex}`:''}
  <div class="tcs"><h3>Terms and conditions</h3><ol>${clauses.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>
  ${S.dev.on?`<div class="devbox"><b>Addendum: non-standard terms</b><br>${esc(S.dev.text)||'<i>Not filled in</i>'}<div class="sub">${Q&&Q.status==='APPROVED'?'Approved by '+esc(Q.decidedBy):'Subject to approval'}. Where this addendum conflicts with the clauses above, the addendum applies.</div></div>`:''}
- <div class="ft"><span>${E.name}${S.ent==='SDC'?' (3S Datacloud)':''} · ${esc(E.legal)}</span><span>${TC_VER} · ${Q&&Q.status==='APPROVED'?'approved by '+esc(Q.decidedBy)+' on '+fmtD(new Date(Q.decidedAt)):'not approved'}</span></div></div>`;
+ <div class="ft"><span>${E.name}${S.ent==='SDC'?' (3S Datacloud)':''}${fr.gst?' · GSTIN '+esc(up(fr.gst)):''}${fr.pan?' · PAN '+esc(up(fr.pan)):''}</span><span>${TC_VER} · ${Q&&Q.status==='APPROVED'?'approved by '+esc(Q.decidedBy)+' on '+fmtD(new Date(Q.decidedAt)):'not approved'}</span></div></div>`;
  $('#status').innerHTML=iss.length?`<span class="pill bad">${iss.length} check${iss.length>1?'s':''} flagged</span>`:'<span class="pill ok">All checks pass</span>';
  renderBanner(iss);
 }
-function payload(){const k=calc();return {quoteNo:qno(),entity:ENT[S.ent].name,date:now.toLocaleDateString('en-CA'),validUntil:until().toLocaleDateString('en-CA'),customer:S.cust,
+function payload(){const k=calc();return {quoteNo:qno(),entity:ENT[S.ent].name,from:{entity:ENT[S.ent].name,...S.from},date:now.toLocaleDateString('en-CA'),validUntil:until().toLocaleDateString('en-CA'),customer:S.cust,
  commercial:{validityDays:parseInt(S.v)||0,paymentTerms:S.p,delivery:S.d,partialDelivery:S.pd==='Allowed'},tcVersion:TC_VER,deviation:S.dev.on?S.dev:null,
  lines:S.items.map(i=>({category:i.cat,billing:billOf(i),fields:i.f,...(billOf(i)==='lic'?{endDate:lEnd(i)?lEnd(i).toLocaleDateString('en-CA'):null,contractValue:lTcv(i)}:{}),qty:+i.qty,unitPrice:+i.price,unitCost:+i.cost,gstRate:+i.gst})),
  totals:{oneTimeSubtotal:k.sub,oneTimeGst:k.gst,monthlyRecurring:k.mon,annualRecurring:k.ann,softwareContractValue:k.lic.sub.tcv,securityContractValue:k.lic.sec.tcv,quoteValue:k.sub+k.recTcv+k.lic.sub.tcv+k.lic.sec.tcv},status:issues().length?'NEEDS_APPROVAL':'READY',issues:issues()}}
@@ -349,7 +363,7 @@ const locked=()=>!!Q&&!['DRAFT','REJECTED'].includes(Q.status);
 const canEdit=()=>!!ME&&!locked()&&(!Q||Q.owner===ME.email||ME.approver);
 function toast(t,bad){const el=$('#toast');el.textContent=t;el.className=bad?'bad':'';el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,4500)}
 function load(v){Q=v?{...v,doc:undefined}:null;const st=v?v.doc.state:blank();for(const k of Object.keys(S))delete S[k];Object.assign(S,blank(),st);
- if(v){S.qn=v.number;S.rev=v.rev}uid=Math.max(0,...S.items.map(i=>+i.id||0));now=v&&v.status==='APPROVED'&&v.decidedAt?new Date(v.decidedAt):v?new Date(v.updatedAt):new Date();dirty=false;
+ if(v){S.qn=v.number;S.rev=v.rev}else S.from=fromSaved(S.ent);uid=Math.max(0,...S.items.map(i=>+i.id||0));now=v&&v.status==='APPROVED'&&v.decidedAt?new Date(v.decidedAt):v?new Date(v.updatedAt):new Date();dirty=false;
  history.replaceState(null,'',v?`#${v.key}-${v.rev}`:location.pathname);renderBuilder();renderPaper();renderBar()}
 function renderBar(){const st=Q?Q.status:'NEW',show=(id,on)=>{$('#'+id).hidden=!on};
  $('#who').textContent=ME?`${ME.name}${ME.approver?' · approver':''}`:'';
@@ -362,7 +376,8 @@ function renderBanner(iss){const b=$('#banner');if(!b)return;let h='';
  if(Q&&Q.status==='SUBMITTED')h+=`<div class="msg"><b>${ME&&ME.approver?'Waiting for your approval.':'Submitted, waiting for approval.'}</b> ${esc(Q.ownerName)} submitted this ${Q.submittedAt?fmtD(new Date(Q.submittedAt)):''}.${ME&&ME.approver?'<textarea id="note" placeholder="Note to the rep (needed to reject)"></textarea>':''}</div>`;
  if(iss.length&&(!Q||Q.status!=='APPROVED'))h+=`<div class="msg"><b>Checks for the approver</b><ul>${iss.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`;
  const keep=$('#note')?.value;b.innerHTML=h;if(keep&&$('#note'))$('#note').value=keep}
-async function saveQ(){const body={state:{...S},summary:payload()};const v=Q?await api('PUT',`quotes/${Q.key}/${Q.rev}`,body):await api('POST','quotes',body);load(v);return v}
+async function saveQ(){const body={state:{...S},summary:payload()};const v=Q?await api('PUT',`quotes/${Q.key}/${Q.rev}`,body):await api('POST','quotes',body);
+ if(v.owner===ME?.email)fromRemember(S.ent,{...blankFrom(),...S.from});load(v);return v}  // only your own quotes set your defaults
 // ---------- approvers (approvers only; the API enforces it) ----------
 async function openApprovers(){$('#apdrawer').hidden=false;$('#aplist').textContent='Loading…';try{drawApprovers(await api('GET','approvers'))}catch(e){$('#aplist').textContent=e.message}}
 function drawApprovers(list){const last=list.length<=1;
@@ -401,7 +416,7 @@ async function downloadPdf(){toast('Preparing PDF…');await loadPdfLib();await 
   const w=html2pdf().set({margin:[12,12,14,12],filename:`${name}.pdf`,image:{type:'jpeg',quality:0.98},
    html2canvas:{scale:2,backgroundColor:'#ffffff',onclone:plainColors,windowWidth:document.documentElement.clientWidth,scrollX:0,scrollY:0},
    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-   pagebreak:{mode:['css','legacy'],before:['.tcs'],avoid:['tr','h3','li','.tot','.sum','.kv','.lh','.devbox','.ft','.anx>b']}}).from(copy).toPdf();
+   pagebreak:{mode:['css','legacy'],before:['.tcs'],avoid:['tr','h3','li','.tot','.sum','.parties','.kv','.lh','.devbox','.ft','.anx>b']}}).from(copy).toPdf();
   const ref=`${qno()}`;  // page footer on every page: quote number and page x of y
   await w.get('pdf').then(pdf=>{const n=pdf.internal.getNumberOfPages();for(let i=1;i<=n;i++){pdf.setPage(i);pdf.setFontSize(8);pdf.setTextColor(120,120,120);
    pdf.text(`${ref}  ·  Page ${i} of ${n}`,210-12,297-6,{align:'right'})}});
@@ -445,7 +460,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
  if(['list','close','open','new','save','submit','approve','reject','revise','pdf','export','approvers','apadd','aprm'].includes(a)){t.disabled=true;try{await act(a,t)}catch(x){toast(x.message||'Something went wrong',1)}finally{t.disabled=false}return}
  if(a==='add'){dirty=true;const f0={};CATS[t.dataset.c].f.forEach(([k,,,o])=>{if(Array.isArray(o))f0[k]=o[0]});if(CATS[t.dataset.c].b==='lic')f0.term='12';S.items.push(L(t.dataset.c,f0,1,0,0,CATS[t.dataset.c].b==='pick'?'once':CATS[t.dataset.c].b));renderBuilder()}
  if(a==='del'){dirty=true;S.items=S.items.filter(i=>i.id!=t.dataset.i);renderBuilder()}
- if(a==='ent'&&S.ent!==t.dataset.e&&!S.qn){dirty=true;const before=S.items.length;S.ent=t.dataset.e;S.items=S.items.filter(i=>CATS[i.cat].e===S.ent||CATS[i.cat].e==='*');const gone=before-S.items.length;
+ if(a==='ent'&&S.ent!==t.dataset.e&&!S.qn){dirty=true;const before=S.items.length;S.ent=t.dataset.e;S.from=fromSaved(S.ent);S.items=S.items.filter(i=>CATS[i.cat].e===S.ent||CATS[i.cat].e==='*');const gone=before-S.items.length;
   renderBuilder(gone?`${gone} line${gone>1?'s':''} removed: those categories are quoted by the other entity on a separate quote.`:'')}
  if(a==='tpl'){tpl();return}
  renderPaper();renderBar();});

@@ -108,7 +108,7 @@ The first request after the database has been idle can take up to a minute (serv
 
 All in `frontend/index.html`, near the top of the script:
 - **Terms and conditions:** the `TC` object holds sample clauses. Replace with the set Finance and Legal approve, and bump `TC_VER` whenever the terms change.
-- **Entity details:** `ENT.BCT.legal` and `ENT.SDC.legal` (GSTIN, registered address, bank details).
+- **Entity details:** the "From" block (office address, GSTIN, PAN, optional contact person) is filled by the rep on each quote and saved with it. Each rep's last-used details per entity are remembered in their browser to pre-fill their next new quote. Entity names, taglines and colours are in `ENT`.
 - **Margin floor and options:** `MIN_MARGIN` (8%), `PAY`, `DEL`.
 - **Logos:** add `<img>` tags in the letterhead if wanted.
 
